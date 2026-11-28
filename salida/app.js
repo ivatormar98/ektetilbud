@@ -70,16 +70,20 @@ function gallery(d) {
     im.src = src; im.alt = i ? "" : d.name; im.loading = i ? "lazy" : "eager"; im.decoding = "async";
     sl.append(im); track.append(sl);
   });
-  if (imgs.length < 2) { g.append(track); return g; }
-  const nav = el("div", "gal-nav"), prev = el("button"), next = el("button"), dots = el("nav", "gal-dots"), status = el("p", "vh");
+  const stage = el("div", "gal-stage"); stage.append(track);
+  if (imgs.length < 2) { g.append(stage); return g; }
+  const prev = el("button", "gal-btn prev"), next = el("button", "gal-btn next"), count = el("span", "gal-count"), thumbs = el("div", "gal-thumbs"), status = el("p", "vh");
   prev.type = next.type = "button"; prev.setAttribute("aria-label", "Forrige bilde"); next.setAttribute("aria-label", "Neste bilde");
-  prev.append(icon("chevron-left")); next.append(icon("chevron-right")); nav.append(prev, next);
-  dots.setAttribute("aria-label", "Velg bilde"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-  const marks = imgs.map((_, i) => { const m = el("button"); m.type = "button"; m.setAttribute("aria-label", `Gå til bilde ${i + 1}`); m.onclick = () => go(i); return m; });
-  dots.append(...marks);
+  prev.append(icon("chevron-left")); next.append(icon("chevron-right")); count.setAttribute("aria-hidden", "true");
+  thumbs.setAttribute("role", "group"); thumbs.setAttribute("aria-label", "Velg bilde"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+  const marks = imgs.map((src, i) => {
+    const m = el("button"), t = el("img"); m.type = "button"; m.setAttribute("aria-label", `Bilde ${i + 1} av ${imgs.length}`); m.onclick = () => go(i);
+    t.src = src; t.alt = ""; t.loading = "lazy"; t.decoding = "async"; m.append(t); return m;
+  });
+  thumbs.append(...marks);
   let pending = null, settled = 0, frame = 0;
   const at = () => Math.round(track.scrollLeft / track.clientWidth);
-  const mark = i => marks.forEach((m, j) => m.setAttribute("aria-current", String(i === j)));
+  const mark = i => { marks.forEach((m, j) => m.setAttribute("aria-current", String(i === j))); count.textContent = `${i + 1} / ${imgs.length}`; };
   const go = i => { pending = Math.max(0, Math.min(imgs.length - 1, i)); mark(pending); track.scrollTo({left: pending * track.clientWidth}); };
   prev.onclick = () => go((pending ?? at()) - 1); next.onclick = () => go((pending ?? at()) + 1);
   const settle = () => {
@@ -95,8 +99,14 @@ function gallery(d) {
   }, {passive: true});
   if ("onscrollend" in window) track.addEventListener("scrollend", settle);
   else { let t; track.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(settle, 120); }, {passive: true}); }
+  g.addEventListener("keydown", e => {  // arrow keys anywhere in the carousel, Home/End jump to the ends
+    const to = {ArrowLeft: (pending ?? at()) - 1, ArrowRight: (pending ?? at()) + 1, Home: 0, End: imgs.length - 1}[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); go(to);
+    if (e.target.closest(".gal-thumbs")) marks[pending].focus();  // roving focus follows the selected thumbnail
+  });
   mark(0); prev.disabled = true;
-  g.append(nav, track, dots, status); return g;
+  stage.append(prev, next, count); g.append(stage, thumbs, status); return g;
 }
 
 // Price chart: step line of the daily lowest price (feeds: precios.db; hand-picked: our own precios_vistos.csv log), up to a year
@@ -158,7 +168,7 @@ function priceChart(d, low) {
   });
   svg.addEventListener("pointerleave", () => { tip.hidden = true; svg.querySelector(".xh")?.remove(); });
   wrap.append(svg, tip); box.append(head, wrap);
-  if (pts.length < 2) box.append(el("p", "ch-note", "Vi har nettopp begynt å logge prisen på dette produktet. Linjen fylles ut etter hvert som vi sjekker prisen."));
+  if (pts.length < 2) box.append(el("p", "ch-note", `Vi har logget prisen siden ${shortDate(end)} – linjen fylles ut for hver ny sjekk.`));
   draw((RANGES.find(([, days]) => days >= span) || RANGES.at(-1))[1]);
   return box;
 }
@@ -176,17 +186,12 @@ function openDeal(d) {
   if (off) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
   info.append(head, pr, el("p", "f-desc", desc));
   if (d.note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), d.note); info.append(n); }
-  const chips = el("dl", "f-chips"), chip = (k, v, cls) => { const c = el("div", cls); c.append(el("dt", null, k), el("dd", null, v)); chips.append(c); };
-  chip("Ekte rabatt", `−${d.real} %`, "good");
-  chip(d.editor ? "Vanlig pris" : "Median 90 dager", kr(d.ref));
-  if (d.claimed != null) chip("Butikken oppgir", `−${d.claimed} %`, off ? "bad" : null);
-  info.append(chips);
   const hs = priceChart(d, low);
   if (!d.editor && d.stores.length > 1) {
     const st = el("dl", "f-stores"); d.stores.forEach(([s, p]) => st.append(el("dt", null, s), el("dd", null, kr(p)))); hs.append(st);
   }
   info.append(hs, el("p", "f-how", d.editor
-    ? "Funnet og sjekket for hånd av redaksjonen: minst 10 % under vanlig pris og ikke høyere enn den laveste prisen i butikken de siste 30 dagene."
+    ? "Sjekket for hånd: minst 10 % under vanlig pris og ikke over butikkens laveste pris de siste 30 dagene."
     : "Beregnet fra daglige priser: minst 10 % under medianen de siste 90 dagene og den laveste prisen den siste måneden."));
   const act = el("div", "f-act"), ad = !d.editor || d.aff;  // feed links are always affiliate links; hand-picked ones say so in chollos.csv
   if (D.demo) act.append(el("span", "go", "Eksempel – ingen lenke"));
@@ -202,14 +207,19 @@ function openDeal(d) {
   act.append(sh); info.append(act);
   if (ad && !D.demo) info.append(el("p", "ad", "Reklamelenke"));
   const left = el("div", "f-left"); left.append(gallery(d));
-  if (d.credit) left.append(el("p", "gal-credit", `Foto: ${d.credit}`));
   document.getElementById("f-body").replaceChildren(left, info);
   sheet.showModal(); icons();
   // focus the main action without scrolling to it (on a phone it sits at the bottom, below the photos)
   (act.querySelector("a") || sheet.querySelector(".x")).focus({preventScroll: true}); sheet.scrollTop = 0;
-  history.replaceState(null, "", `#${slug(d)}`);  // shareable link that opens this sheet
+  // shareable link that opens this sheet; its own history entry so the phone's back gesture closes the sheet instead of leaving the site
+  if (location.hash === `#${slug(d)}`) history.replaceState(null, "", location.hash);  // arrived by a shared link: back may leave
+  else history.pushState({sheet: 1}, "", `#${slug(d)}`);
 }
-sheet.addEventListener("close", () => history.replaceState(null, "", location.pathname + location.search));
+sheet.addEventListener("close", () => {
+  if (history.state?.sheet) history.back();  // closed by ×, Esc or tapping outside: drop the entry we added
+  else history.replaceState(null, "", location.pathname + location.search);
+});
+addEventListener("popstate", () => { if (sheet.open) sheet.close(); });  // back pressed while the sheet is open
 if (!("closedBy" in HTMLDialogElement.prototype)) {  // Safari: light dismiss without closedby
   const outside = e => { const r = sheet.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
   let down = false;

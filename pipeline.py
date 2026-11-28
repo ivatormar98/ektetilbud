@@ -223,8 +223,6 @@ def editor_entry(raw):
     e["imgs"], e["missing"] = editor_images(raw)
     e["img"] = e["imgs"][0] if e["imgs"] else ""
     first = next((u for u in e["imgs"] if u.startswith("/img/")), "")
-    cred = HERE / "salida" / first.lstrip("/").rpartition("/")[0] / "credito.txt" if first else None
-    e["credit"] = cred.read_text(encoding="utf-8").splitlines()[0] if cred and cred.is_file() else ""  # photo credit, shown under the carousel
     if not (e["deal"] or e["fake"]):
         raise ValueError(f"no es un chollo: {price:g} kr frente a un mínimo de 30 días de {low:g} kr y un precio normal de {normal:g} kr "
                          f"(rebaja real {real} %, hace falta {MIN_REAL} %), y el precio anterior que anuncia la tienda no es falso")
@@ -267,7 +265,7 @@ def editor(path, today, log_path=None):
             if not e["day"] <= today <= e["until"]:
                 continue
             if e["deal"]:
-                deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "credit", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff")}
+                deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff")}
                              | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [],
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})

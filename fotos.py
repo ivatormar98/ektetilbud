@@ -1,5 +1,5 @@
 """Shrink the carousel photos in salida/img/ before publishing: max 1600 px on the long side, re-encoded in the same format
-(same file name, so chollos.csv keeps working). Run by the workflow on the copy it publishes; safe to run locally too."""
+(same file name, so chollos.csv keeps working). Also drops the .txt notes. Run by the workflow on the copy it publishes; locally it would delete your credito.txt files."""
 from pathlib import Path
 from PIL import Image, ImageOps
 
@@ -24,6 +24,8 @@ def shrink(path):
 def main(root=Path(__file__).parent / "salida" / "img"):
     files = [f for f in root.rglob("*") if f.suffix.lower() in SAVE]
     done = sum(shrink(f) for f in files)
+    for note in root.rglob("*.txt"):  # credito.txt / LEEME.txt are our own records, not for the public site
+        note.unlink()
     print(f"fotos: {done} de {len(files)} reducidas")
 
 
