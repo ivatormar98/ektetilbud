@@ -128,6 +128,24 @@ def test_back_after_month_out_of_stock():
     assert p.score(db)["deals"] == [], "no 30-day low to compare with: no deal, and no crash"
 
 
+def test_precio_logger():
+    import precio
+    today = dt.date(2026, 11, 28)
+    assert precio.check("", "3 490", today) == ("2026-11-28", 3490)
+    for day, price in (("2026-11-29", "100"), ("2025-11-27", "100"), ("2026-10-01", "0"), ("2026-10-01", "abc")):
+        try:
+            precio.check(day, price, today)
+            raise AssertionError(f"should reject {day} {price}")
+        except ValueError:
+            pass
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "precios_vistos.csv"
+        precio.log_price(log, "2026-10-01", "Sonos Beam", "Elkjøp", 3990.0)
+        precio.log_price(log, "2026-11-28", "Sonos Beam", "Elkjøp", 3490.0)
+        assert log.read_text(encoding="utf-8").splitlines()[0] == "fecha,producto,tienda,precio"
+        assert p.seen_prices(log, today)[("sonos beam", "elkjøp")] == {"2026-10-01": 3990, "2026-11-28": 3490}
+
+
 if __name__ == "__main__":
     test_broken_feed_does_not_stop_others()
     test_back_after_month_out_of_stock()
@@ -137,4 +155,5 @@ if __name__ == "__main__":
     test_build_keeps_data_inside_script()
     test_clean_rejects_bad_rows()
     test_end_to_end()
+    test_precio_logger()
     print("ok")

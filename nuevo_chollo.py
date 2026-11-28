@@ -3,6 +3,7 @@ Usage: python nuevo_chollo.py        (Enter on an optional field leaves it empty
 import csv, datetime as dt, subprocess, sys
 from pathlib import Path
 import pipeline as p
+from precio import LOG, log_price
 
 CSV = p.HERE / "chollos.csv"
 ASK = [("fecha", "Fecha (AAAA-MM-DD, Enter = hoy)"), ("producto", "Producto"), ("tienda", "Tienda (p. ej. Elkjøp)"),
@@ -38,12 +39,7 @@ def main():
         if new:
             w.writeheader()
         w.writerow(row)
-    log = p.HERE / "precios_vistos.csv"  # every observed price feeds the sheet's price chart
-    with open(log, "a", encoding="utf-8", newline="") as f:
-        w = csv.writer(f, lineterminator="\n")
-        if log.stat().st_size == 0:
-            w.writerow(["fecha", "producto", "tienda", "precio"])
-        w.writerow([row["fecha"], row["producto"], row["tienda"], row["precio"]])
+    log_price(LOG, row["fecha"], row["producto"], row["tienda"], e["price"])  # every observed price feeds the sheet's price chart
     print("Guardado en chollos.csv.")
     if input("¿Publicar ahora? (s/n): ").strip().lower() == "s":
         for cmd in (["git", "add", "chollos.csv", "precios_vistos.csv"], ["git", "commit", "-m", f"Chollo: {e['name'][:60]}"], ["git", "push"]):

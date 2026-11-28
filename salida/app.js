@@ -139,10 +139,7 @@ function priceChart(d, low) {
       svg.append(mk("line", {class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v)}));
       const t = mk("text", {x: L - 6, y: y(v) + 4, "text-anchor": "end"}); t.textContent = kr(v); svg.append(t);
     });
-    refs.forEach(([k, v]) => {
-      svg.append(mk("line", {class: "ref", x1: L, x2: W - R, y1: y(v), y2: y(v)}));
-      const t = mk("text", {class: "ref-t", x: W - R - 12, y: y(v) - 5, "text-anchor": "end"}); t.textContent = k; svg.append(t);  // clear of the "now" dot
-    });
+    refs.forEach(([, v], i) => svg.append(mk("line", {class: `ref r${i}`, x1: L, x2: W - R, y1: y(v), y2: y(v)})));  // named in the key below the chart: labels on the lines collide with the price
     if (view.length > 1) {
       const line = view.map((p, i) => i ? `H${x(p[0]).toFixed(1)}V${y(p[1]).toFixed(1)}` : `M${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join("");
       svg.append(mk("path", {class: "ar", d: `${line}H${x(end)}V${H - B}H${x(view[0][0])}Z`}), mk("path", {class: "ln", d: `${line}H${x(end)}`}));
@@ -171,7 +168,9 @@ function priceChart(d, low) {
     tip.hidden = false; tip.textContent = `${shortDate(t)}: ${kr(p[1])}`; tip.style.left = `${sx / W * 100}%`;
   });
   svg.addEventListener("pointerleave", () => { tip.hidden = true; svg.querySelector(".xh")?.remove(); });
-  wrap.append(svg, tip); box.append(head, wrap);
+  const key = el("p", "ch-key");
+  refs.forEach(([k, v], i) => { const it = el("span"); it.append(el("i", `r${i}`), `${k} ${kr(v)}`); key.append(it); });
+  wrap.append(svg, tip); box.append(head, wrap, key);
   if (pts.length < 2) box.append(el("p", "ch-note", `Vi har logget prisen siden ${shortDate(end)} – linjen fylles ut for hver ny sjekk.`));
   draw((RANGES.find(([, days]) => days >= span) || RANGES.at(-1))[1]);
   return box;

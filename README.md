@@ -33,7 +33,7 @@ Pon en la carpeta un `credito.txt` con la fuente (primera línea, quién) y el e
 
 ## Historial de precios
 
-La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vistas de 1 mes, 3 meses, 6 meses y 1 año. Los chollos automáticos usan `precios.db`. Los manuales usan nuestro propio registro, `precios_vistos.csv` (`fecha,producto,tienda,precio`): `nuevo_chollo.py` añade una línea cada vez que guardas un chollo, y puedes añadir más a mano cada vez que vuelvas a mirar un precio. El producto y la tienda tienen que escribirse igual que en `chollos.csv`. No copies series de precios de otras webs.
+La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vistas de 1 mes, 3 meses, 6 meses y 1 año. Los chollos automáticos usan `precios.db`. Los manuales usan nuestro propio registro, `precios_vistos.csv` (`fecha,producto,tienda,precio`): `nuevo_chollo.py` añade una línea cada vez que guardas un chollo, y cada vez que vuelvas a mirar un precio lo apuntas con `python precio.py` (eliges el producto de una lista, pones fecha y precio, y puede publicarlo). Acepta fechas de hasta 365 días atrás, siempre que el precio lo hayas visto tú: en la tienda, en un folleto, en un recibo o en una captura tuya. El producto y la tienda tienen que escribirse igual que en `chollos.csv`. No copies series de precios de otras webs (tampoco a mano desde Prisjakt). No hay fuente legal gratuita de precios pasados: el historial crece desde que empezamos a registrar. La vía con licencia prevista es la API de socios de Prisjakt (ver `PLAN.md`, punto 4).
 
 ## Modo claro y oscuro
 
@@ -63,7 +63,7 @@ Los nombres de columna se han escrito según la documentación de Adtraction y A
 
 ## Publicarlo (GitHub Pages, gratis)
 
-`.github/workflows/diario.yml` se ejecuta cada mañana. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), guarda `precios.db` en el repositorio y publica la carpeta `salida/`.
+`.github/workflows/diario.yml` se ejecuta cada mañana y con cada push a `main`. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), reduce las fotos y quita los `.txt` de la copia publicada (`fotos.py`), guarda `precios.db` en el repositorio y publica la carpeta `salida/`.
 
 1. Crea un repositorio en GitHub con el contenido de esta carpeta. Antes, borra `precios.db` para que no se mezclen los datos de la demo.
 2. En GitHub, ve a Settings → Pages → Source y elige «GitHub Actions».
@@ -71,7 +71,7 @@ Los nombres de columna se han escrito según la documentación de Adtraction y A
    - añade una línea en `fuentes.json`
    - añade un *secret* en Settings → Secrets → Actions con la URL del catálogo (por ejemplo `FEED_KOMPLETT`); esa URL lleva tu token y no debe ir en el código
    - añade una línea `FEED_...` en el bloque `env` del workflow
-4. Pulsa «Run workflow» la primera vez. Después corre solo cada día.
+4. Pulsa «Run workflow» la primera vez. Después corre solo cada día y cada vez que subes cambios.
 5. Contacto: kontakt@ektetilbud.no, reenviado con ImprovMX (plan gratuito, solo recibe). Registros MX y SPF en Norgesdomene.
 6. Dominio propio: en Settings → Pages → Custom domain, y un registro CNAME en tu proveedor del `.no`.
 
