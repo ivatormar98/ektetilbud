@@ -7,6 +7,8 @@ const kr = n => Math.round(n).toLocaleString("nb-NO") + " kr";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = name => { const i = el("i"); i.dataset.lucide = name; return i; };
 const icons = () => window.lucide && lucide.createIcons();  // page still works if the icon script is blocked
+// labelled, never struck through: a struck price reads as the store's previous price, which this reference is not
+const refText = d => `${d.editor ? "Vanlig pris" : "Median 90 d."} ${kr(d.ref)}`;
 let cat = "Alle", sort = "t";
 document.getElementById("demo").hidden = !D.demo;
 
@@ -39,11 +41,12 @@ function card(d) {
   const c = el("article", "card"), m = media(d.img, d.cat);
   m.append(el("span", "tag", `−${d.real} %`), el("span", "temp" + (d.t >= 160 ? " hot" : ""), `${d.t}°`));
   const b = el("div", "body"), pr = el("div", "prices");
-  pr.append(el("span", "price", kr(d.price)), el("span", "was", kr(d.ref)));
+  pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)));
   b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", d.editor
     ? `Hos ${d.store} · valgt av redaksjonen`
     : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`));
-  if (d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", "warn", `Butikken oppgir −${d.claimed} %`));
+  // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
+  if (d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken oppgir −${d.claimed} %`));
   if (d.editor) b.append(el("div", "stores", `Laveste pris siste 30 dager: ${kr(d.low)}`));
   else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
   const o = el("button", "go open", "Se prissjekk"); o.type = "button";
@@ -123,10 +126,10 @@ function priceChart(d, low) {
   const svg = document.createElementNS(NS, "svg"), wrap = el("div", "ch-wrap"), tip = el("div", "ch-tip");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "ch"); svg.setAttribute("role", "img"); tip.hidden = true;
   const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
-  let view = [], x, y;
+  let view = [], x, y, from;
   const draw = days => {
     tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.value === days)));
-    const from = end - days * DAY, before = pts.filter(p => p[0] < from).at(-1);
+    from = end - days * DAY; const before = pts.filter(p => p[0] < from).at(-1);
     view = [...(before ? [[from, before[1]]] : []), ...pts.filter(p => p[0] >= from)];  // carry the last earlier price to the left edge
     const vals = [...view.map(p => p[1]), ...refs.map(r => r[1])], pad = (Math.max(...vals) - Math.min(...vals) || Math.max(...vals) * .1) * .15;
     const lo = Math.min(...vals) - pad, hi = Math.max(...vals) + pad;
@@ -160,11 +163,12 @@ function priceChart(d, low) {
   svg.addEventListener("pointermove", e => {  // crosshair + price of that day
     if (view.length < 1) return;
     const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * W;
-    if (sx < L || sx > W - R) { tip.hidden = true; svg.querySelector(".xh")?.remove(); return; }
-    const t = view[0][0] + (sx - L) / (W - L - R) * (end - view[0][0]), p = view.filter(q => q[0] <= t).at(-1) || view[0];
+    const t = from + (sx - L) / (W - L - R) * (end - from);  // same mapping as x(): the axis starts at `from`, not at the first price
+    if (sx < L || sx > W - R || t < view[0][0]) { tip.hidden = true; svg.querySelector(".xh")?.remove(); return; }  // no price logged yet there
+    const p = view.filter(q => q[0] <= t).at(-1);
     let xh = svg.querySelector(".xh"); if (!xh) { xh = mk("line", {class: "xh", y1: T, y2: H - B}); svg.append(xh); }
     xh.setAttribute("x1", sx); xh.setAttribute("x2", sx);
-    tip.hidden = false; tip.textContent = `${shortDate(Math.max(t, view[0][0]))}: ${kr(p[1])}`; tip.style.left = `${sx / W * 100}%`;
+    tip.hidden = false; tip.textContent = `${shortDate(t)}: ${kr(p[1])}`; tip.style.left = `${sx / W * 100}%`;
   });
   svg.addEventListener("pointerleave", () => { tip.hidden = true; svg.querySelector(".xh")?.remove(); });
   wrap.append(svg, tip); box.append(head, wrap);
@@ -177,7 +181,7 @@ function openDeal(d) {
   const info = el("div", "f-info");
   const h = el("h1", null, d.name); h.id = "f-name";
   const head = el("div"); head.append(h, el("p", "f-meta", `${d.cat} · ${d.editor ? `Hos ${d.store}` : `Billigst hos ${d.store}`}`));
-  const pr = el("div", "f-price"); pr.append(el("span", "price", kr(d.price)), el("span", "was", kr(d.ref)), el("span", "tag inline", `−${d.real} %`));
+  const pr = el("div", "f-price"); pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)), el("span", "tag inline", `−${d.real} %`));
   const low = d.editor ? d.low : Math.min(...d.hist.slice(-31));
   let desc = d.editor
     ? `Vanligvis ${kr(d.ref)}. Nå ${d.real} % billigere${d.price <= low ? ", og den laveste prisen i butikken de siste 30 dagene" : ""}.`

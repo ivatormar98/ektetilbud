@@ -109,7 +109,28 @@ def test_price_log_series():
     assert not errors and deals[0]["series"] == [("2026-11-01", 4890.0), ("2026-12-01", 3490.0)], deals[0]["series"]
 
 
+def test_broken_feed_does_not_stop_others():
+    with tempfile.TemporaryDirectory() as tmp:
+        write_day(tmp, "2026-10-01", [("7000000000017", 1000, None)])
+        (Path(tmp) / "2026-10-01" / "rota.xml").write_text("<products><product><Ean>70000000000", encoding="utf-8")  # cut off
+        (Path(tmp) / "2026-10-01" / "error.csv").write_text("<html>502 Bad Gateway</html>", encoding="utf-8")
+        db = p.connect(":memory:")
+        assert p.ingest(db, tmp)[0] == 1, "the good feed still loads"
+        assert db.execute("SELECT store FROM loaded").fetchall() == [("tienda",)], "broken feeds are not marked loaded"
+
+
+def test_back_after_month_out_of_stock():
+    db, ean, start = p.connect(":memory:"), "7000000000017", dt.date(2026, 9, 1)
+    db.execute("INSERT INTO product VALUES(?,?,?,?,?)", (ean, "X", "", "TV", ""))
+    for i in range(61):  # 20 days in stock at 1000, 40 days sold out, back today at 800
+        db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,?)", (ean, "s", (start + dt.timedelta(days=i)).isoformat(),
+                   800 if i == 60 else 1000, None, "https://s/x", int(i < 20 or i == 60)))
+    assert p.score(db)["deals"] == [], "no 30-day low to compare with: no deal, and no crash"
+
+
 if __name__ == "__main__":
+    test_broken_feed_does_not_stop_others()
+    test_back_after_month_out_of_stock()
     test_price_log_series()
     test_editor_images()
     test_editor_deals()

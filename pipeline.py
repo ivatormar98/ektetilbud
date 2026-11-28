@@ -101,18 +101,28 @@ def ingest(db, feeds):
             # shortcut: a re-downloaded feed for an already loaded day is ignored; delete its `loaded` row to reload it.
             if f.suffix[1:].lower() not in FIELDS or db.execute("SELECT 1 FROM loaded WHERE day=? AND store=?", (day_dir.name, store)).fetchone():
                 continue
-            for raw in read_feed(f):
-                r = clean(raw)
-                if not r:
-                    skipped += 1
-                    continue
-                db.execute("""INSERT INTO product VALUES(:ean,:name,:brand,:cat,:img) ON CONFLICT(ean) DO UPDATE SET
-                              name=excluded.name, brand=excluded.brand, cat=excluded.cat, img=COALESCE(NULLIF(excluded.img,''), img)""", r)
-                db.execute("INSERT OR REPLACE INTO offer VALUES(:ean,:store,:day,:price,:old,:url,:stock)",
-                           {**r, "store": store, "day": day_dir.name})
-                added += 1
+            rows = 0
+            try:  # one broken feed (cut-off XML, bad encoding) must not stop the other stores
+                for raw in read_feed(f):
+                    r = clean(raw)
+                    if not r:
+                        skipped += 1
+                        continue
+                    db.execute("""INSERT INTO product VALUES(:ean,:name,:brand,:cat,:img) ON CONFLICT(ean) DO UPDATE SET
+                                  name=excluded.name, brand=excluded.brand, cat=excluded.cat, img=COALESCE(NULLIF(excluded.img,''), img)""", r)
+                    db.execute("INSERT OR REPLACE INTO offer VALUES(:ean,:store,:day,:price,:old,:url,:stock)",
+                               {**r, "store": store, "day": day_dir.name})
+                    rows += 1
+            except (ET.ParseError, csv.Error, UnicodeDecodeError) as e:
+                db.rollback()  # drop this file's half-loaded rows; earlier files are already committed
+                print(f"FALLO {day_dir.name}/{f.name}: {type(e).__name__} {e}", file=sys.stderr)
+                continue
+            if not rows:  # e.g. an HTML error page saved as .csv: don't mark the day loaded, so a fixed file can still go in
+                print(f"AVISO {day_dir.name}/{f.name}: ninguna fila válida, no se marca como cargado", file=sys.stderr)
+                continue
+            added += rows
             db.execute("INSERT INTO loaded VALUES(?,?)", (day_dir.name, store))
-    db.commit()
+            db.commit()
     return added, skipped
 
 
@@ -161,7 +171,7 @@ def score(db, day=None):
             no_history += 1
             continue
         ref = statistics.median(v for _, v in past)
-        low30 = min(v for d, v in past if d >= shift(day, -30))
+        low30 = min((v for d, v in past if d >= shift(day, -30)), default=0)  # back after a month out of stock: no 30-day low, not a deal
         real = round((ref - best["price"]) / ref * 100)
         if real < MIN_REAL or best["price"] > low30:
             continue
