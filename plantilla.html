@@ -93,13 +93,13 @@ main{padding:48px 0 64px}
 .head p,.fk>p{margin:4px 0 0;color:var(--ink2);font-size:14px;max-width:42rem}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:24px}
 .chip{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink2);font:inherit;font-size:14px;cursor:pointer;transition:background-color .15s var(--ease),color .15s var(--ease)}
-.chip:hover{color:var(--ink)}
+@media (hover:hover){.chip:hover{color:var(--ink)}}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 select{height:32px;font:inherit;font-size:14px;padding:0 8px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink);margin-left:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .grid>p{grid-column:1/-1;max-width:40rem;color:var(--ink2);margin:0}
 .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;box-shadow:var(--shadow);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
-.card:hover{border-color:var(--line2);box-shadow:var(--lift)}
+@media (hover:hover){.card:hover{border-color:var(--line2);box-shadow:var(--lift)}}
 .media{position:relative;height:176px;border-radius:8px;background:var(--media);display:grid;place-items:center;overflow:hidden}
 .media img{width:100%;height:100%;object-fit:contain;padding:16px}
 .media.noimg{background:var(--raised);color:var(--mute)}
@@ -107,8 +107,6 @@ select{height:32px;font:inherit;font-size:14px;padding:0 8px;border-radius:8px;b
 /* signature: the shelf price tag with its hole */
 .tag{position:absolute;top:12px;left:12px;background:var(--tag);color:var(--tag-ink);font-weight:600;font-size:15px;line-height:28px;height:28px;padding:0 10px 0 20px;clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%);border-radius:0 6px 6px 0;font-variant-numeric:tabular-nums}
 .tag::before{content:"";position:absolute;left:8px;top:12px;width:4px;height:4px;border-radius:50%;background:var(--tag-ink);opacity:.35}
-.temp{position:absolute;top:12px;right:12px;font-size:12px;line-height:24px;padding:0 8px;border-radius:6px;background:var(--card);color:var(--ink2);box-shadow:0 0 0 1px var(--line);font-variant-numeric:tabular-nums}
-.temp.hot{background:var(--hero);color:var(--tag)}
 .body{display:flex;flex-direction:column;gap:4px;padding:12px 8px 8px;flex:1}
 .cat{font-size:12px;color:var(--mute)}
 .name{font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.7em}
@@ -122,9 +120,14 @@ svg.spark .area{fill:var(--good);opacity:.08}
 svg.spark polyline{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}
 svg.spark circle{fill:var(--good)}
 .stores{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rate,.proof{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.rate svg,.proof svg{width:14px;height:14px;flex:none}
+.rate svg{fill:currentColor;stroke:none}
+.proof{color:var(--good);font-weight:500}
+.proof svg{stroke-width:2.5}
 .ad{margin-top:4px;font-size:12px;color:var(--mute);text-align:center}
 .go{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:8px;background:var(--raised);color:var(--ink);text-decoration:none;font-weight:500;font-size:14px;transition:background-color .15s var(--ease)}
-a.go:hover{background:var(--ink);color:var(--bg)}
+@media (hover:hover){a.go:hover{background:var(--ink);color:var(--bg)}}
 span.go{color:var(--mute)}
 .go svg{width:16px;height:16px;stroke-width:1.5}
 
@@ -157,7 +160,20 @@ footer nav{height:auto;gap:16px}
 /* deal sheet: native modal <dialog>, frosted glass over the blurred page */
 button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .card .open::after{content:"";position:absolute;inset:0;border-radius:16px}  /* whole card opens the sheet */
-.card:hover .open{background:var(--ink);color:var(--bg)}
+@media (hover:hover){.card:hover .open{background:var(--ink);color:var(--bg)}}
+.card .open{margin-top:auto}  /* button pinned to the bottom so a row of cards lines up */
+.card .body>:nth-last-child(2){margin-bottom:8px}  /* keeps the old gap above the button on the longest card */
+/* phones: photo beside the text, about three deals per screen instead of one and a half */
+@media (max-width:560px){
+  .card{flex-direction:row;align-items:flex-start}
+  .card .media{flex:0 0 112px;height:112px}
+  .card .media img{padding:8px}
+  .card .tag{top:6px;left:6px;font-size:14px}
+  .card .body{align-self:stretch;min-width:0;padding:4px 4px 4px 12px}
+  .name{min-height:0}
+  .card .price{font-size:22px}
+  .card .open{height:36px}
+}
 .ficha{max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line2);border-radius:24px;color:var(--ink);
   background:color-mix(in srgb,var(--card) 84%,transparent);-webkit-backdrop-filter:blur(36px) saturate(1.6);backdrop-filter:blur(36px) saturate(1.6);
   box-shadow:0 24px 64px rgba(4,14,8,.28),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden auto;overscroll-behavior:contain;

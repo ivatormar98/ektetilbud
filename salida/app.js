@@ -39,16 +39,20 @@ function spark(h) {
 
 function card(d) {
   const c = el("article", "card"), m = media(d.img, d.cat);
-  m.append(el("span", "tag", `−${d.real} %`), el("span", "temp" + (d.t >= 160 ? " hot" : ""), `${d.t}°`));
+  m.append(el("span", "tag", `−${d.real} %`));
   const b = el("div", "body"), pr = el("div", "prices");
   pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)));
   b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", d.editor
-    ? `Hos ${d.store} · valgt av redaksjonen`
+    ? `Hos ${d.store}`
     : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`));
-  // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
-  if (d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken oppgir −${d.claimed} %`));
-  if (d.editor) b.append(el("div", "stores", `Laveste pris siste 30 dager: ${kr(d.low)}`));
+  const r = d.rating;  // level A: our score out of 10; level B: the buyers' stars out of 5
+  if (r?.score != null) b.append(el("div", "rate", `Ektetilbud-score ${n1(r.score)}/10`));
+  else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
+  // the deal rule guarantees today's price is the store's 30-day low, so say it as a check instead of repeating the price
+  if (d.editor) { const p = el("div", "proof"); p.append(icon("check"), "Laveste pris på 30 dager"); b.append(p); }
   else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
+  // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
+  if (d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken sier −${d.claimed} %, vi regner −${d.real} %`));
   const o = el("button", "go open", "Se prissjekk"); o.type = "button";
   o.setAttribute("aria-label", `Se prissjekk: ${d.name}`); o.onclick = () => openDeal(d);
   o.append(icon("chevron-right")); b.append(o);
@@ -303,7 +307,7 @@ const bar = document.getElementById("bar");
   bar.append(b);
 });
 const s = el("select"); s.setAttribute("aria-label", "Sorter");
-[["t", "Hetest"], ["real", "Størst ekte rabatt"], ["price", "Lavest pris"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; s.append(o); });
+[["t", "Anbefalt"], ["real", "Størst ekte rabatt"], ["price", "Lavest pris"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; s.append(o); });
 s.onchange = () => { sort = s.value; render(); };
 bar.append(s);
 bar.hidden = !D.deals.length;  // no filters to show before the first deals
