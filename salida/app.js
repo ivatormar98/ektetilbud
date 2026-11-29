@@ -191,32 +191,35 @@ function scoreDial(r) {
   const ring = el("div", "dial"), num = el("span", "dial-num", n1(val));
   num.append(el("small", null, `/${max}`)); ring.append(svg, num);
   const logo = el("span", "logo"); logo.append(el("span", "mini"), "Ektetilbud");
-  const side = el("div", "dial-side");
-  side.append(logo, el("p", null, full ? "Ektetilbud-score" : `Kjøpernes vurdering · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`));
+  ring.setAttribute("role", "img");
+  ring.setAttribute("aria-label", full ? `Ektetilbud-score ${n1(val)} av 10` : `Kjøpernes vurdering ${n1(val)} av 5`);
+  const side = el("div", "dial-side"), label = el("p", null, full ? "Ektetilbud-score" : "Kjøpernes vurdering · ");
+  if (!full) label.append(link(`${r.buyers.n.toLocaleString("nb-NO")} omtaler hos ${r.buyers.src}`, r.buyers.url));
+  side.append(logo, label);
   const box = el("div", "f-dial"); box.append(ring, side);
-  box.setAttribute("role", "img");
-  box.setAttribute("aria-label", full ? `Ektetilbud-score ${n1(val)} av 10` : `Kjøpernes vurdering ${n1(val)} av 5`);
   return box;
 }
 
-// Sources behind the dial: level A has a score from tests (+ buyers), level B only the buyers' stars
+const link = (text, url) => { if (!url) return text; const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
+
+// Sources behind the dial: level A lists the tests and buyers; level B only needs the § 8 notice, the dial already shows the stars
 function ratingBox(r) {
-  const link = (text, url) => { if (!url) return text; const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
   const box = el("div", "f-score"), parts = el("p", "sc-parts"), top = el("p", "sc-top");
   const how = el("a", "sc-how", "Slik regner vi"); how.href = "/om#score";
-  box.append(top);
-  if (r.score != null) {
-    top.append("Hva testerne og kjøperne mener");
-    parts.append(`Tester ${n1(r.expert)} (`);
-    r.tests.forEach(([src, s, url], i) => parts.append(i ? ", " : "", link(`${src} ${s.replace(".", ",")}`, url)));
-    parts.append(")");
+  if (r.score == null) {
+    const p = el("p", "f-how", "Omtalene er fra butikken. Vi kontrollerer ikke om de er ekte. ");  // markedsføringsloven § 8
+    p.append(how); box.append(p);
+    return box;
   }
+  box.append(top);
+  top.append("Hva testerne og kjøperne mener");
+  parts.append(`Tester ${n1(r.expert)} (`);
+  r.tests.forEach(([src, s, url], i) => parts.append(i ? ", " : "", link(`${src} ${s.replace(".", ",")}`, url)));
+  parts.append(")");
   if (r.buyers) {
     const b = r.buyers;
-    if (r.score != null) parts.append(" · ");
-    parts.append(`Kjøpere ${n1(b.stars)}/5 (`, link(`${b.n.toLocaleString("nb-NO")} omtaler hos ${b.src}`, b.url), ")");
+    parts.append(" · ", `Kjøpere ${n1(b.stars)}/5 (`, link(`${b.n.toLocaleString("nb-NO")} omtaler hos ${b.src}`, b.url), ")");
   }
-  if (r.score == null) top.append("Hva kjøperne mener");
   top.append(how); box.append(parts);
   // markedsføringsloven § 8: say whether we check that reviews come from real buyers
   if (r.buyers) box.append(el("p", "f-how", "Omtalene er fra butikken. Vi kontrollerer ikke om de er ekte."));
