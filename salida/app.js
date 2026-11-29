@@ -176,15 +176,37 @@ function priceChart(d, low) {
   return box;
 }
 
-// Ektetilbud-score with its sources: level A has a score from tests (+ buyers), level B only the buyers' stars
+const n1 = x => x.toLocaleString("nb-NO", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+
+// Round dial under the photos: level A shows the Ektetilbud-score out of 10, level B the buyers' stars out of 5
+function scoreDial(r) {
+  const full = r.score != null, val = full ? r.score : r.buyers.stars, max = full ? 10 : 5;
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), C = 2 * Math.PI * 34;
+  svg.setAttribute("viewBox", "0 0 80 80"); svg.setAttribute("aria-hidden", "true");
+  for (const [cls, len] of [["track", C], ["arc", C * val / max]]) {
+    const c = document.createElementNS(ns, "circle");
+    Object.entries({cx: 40, cy: 40, r: 34, class: cls, "stroke-dasharray": `${len} ${C}`}).forEach(([k, v]) => c.setAttribute(k, v));
+    svg.append(c);
+  }
+  const ring = el("div", "dial"), num = el("span", "dial-num", n1(val));
+  num.append(el("small", null, `/${max}`)); ring.append(svg, num);
+  const logo = el("span", "logo"); logo.append(el("span", "mini"), "Ektetilbud");
+  const side = el("div", "dial-side");
+  side.append(logo, el("p", null, full ? "Ektetilbud-score" : `Kjøpernes vurdering · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`));
+  const box = el("div", "f-dial"); box.append(ring, side);
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", full ? `Ektetilbud-score ${n1(val)} av 10` : `Kjøpernes vurdering ${n1(val)} av 5`);
+  return box;
+}
+
+// Sources behind the dial: level A has a score from tests (+ buyers), level B only the buyers' stars
 function ratingBox(r) {
-  const n1 = x => x.toLocaleString("nb-NO", {minimumFractionDigits: 1, maximumFractionDigits: 1});
   const link = (text, url) => { if (!url) return text; const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
   const box = el("div", "f-score"), parts = el("p", "sc-parts"), top = el("p", "sc-top");
   const how = el("a", "sc-how", "Slik regner vi"); how.href = "/om#score";
   box.append(top);
   if (r.score != null) {
-    top.append(el("span", "sc-num", n1(r.score)), "/10 Ektetilbud-score");
+    top.append("Hva testerne og kjøperne mener");
     parts.append(`Tester ${n1(r.expert)} (`);
     r.tests.forEach(([src, s, url], i) => parts.append(i ? ", " : "", link(`${src} ${s.replace(".", ",")}`, url)));
     parts.append(")");
@@ -236,6 +258,7 @@ function openDeal(d) {
   act.append(sh); info.append(act);
   if (ad && !D.demo) info.append(el("p", "ad", "Reklamelenke"));
   const left = el("div", "f-left"); left.append(gallery(d));
+  if (d.rating) left.append(scoreDial(d.rating));
   document.getElementById("f-body").replaceChildren(left, info);
   sheet.showModal(); icons();
   // focus the main action without scrolling to it (on a phone it sits at the bottom, below the photos)
