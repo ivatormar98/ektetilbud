@@ -189,7 +189,41 @@ def score(db, day=None):
 
 
 EDITOR_COLS = ["fecha", "producto", "tienda", "enlace", "precio", "minimo_30d", "precio_normal", "precio_antes",
-               "categoria", "imagen", "afiliado", "hasta", "minimo_antes_oferta", "imagenes", "nota"]
+               "categoria", "imagen", "afiliado", "hasta", "minimo_antes_oferta", "imagenes", "nota", "tester", "omtaler"]
+MIN_TESTS, MIN_REVIEWS = 2, 50   # below this the score would say more than the data does
+PRIOR_STARS, PRIOR_WEIGHT = 4.2, 20  # few reviews pull the stars towards a typical product instead of inflating them
+
+
+def rating(raw):
+    """Ektetilbud-score from chollos.csv's tester ("Tek.no|5/6|https://...;...") and omtaler ("4.6|1230|Komplett|https://...").
+    Level A: >=2 numeric tests (60 %) + buyers (40 %) if there are enough reviews; B: buyers only; C: None. Returns (rating, problems)."""
+    tests, problems = [], []
+    for item in filter(None, (x.strip() for x in (raw.get("tester") or "").split(";"))):
+        parts = [x.strip() for x in item.split("|")]
+        m = re.fullmatch(r"(\d+(?:[.,]\d+)?)/(\d+(?:[.,]\d+)?)", parts[1]) if len(parts) == 3 else None
+        s, top = (num(m[1]), num(m[2])) if m else (None, None)
+        if not (m and parts[0] and top and s is not None and 0 <= s <= top and parts[2].startswith("https://")):
+            problems.append(f"test no válido (medio|nota/máximo|https://...): {item}")
+            continue
+        tests.append({"src": parts[0][:40], "score": f"{s:g}/{top:g}", "url": parts[2], "ten": s / top * 10})
+    buyers, b = None, [x.strip() for x in (raw.get("omtaler") or "").split("|")]
+    if b != [""]:
+        stars, n = num(b[0]), num(b[1]) if len(b) > 1 else None
+        url = b[3] if len(b) > 3 else ""
+        if not (stars is not None and 0 <= stars <= 5 and n and n == int(n) and len(b) > 2 and b[2] and (not url or url.startswith("https://"))):
+            problems.append(f"omtaler no válido (estrellas|número|tienda|https://... opcional): {raw.get('omtaler')}")
+        elif n >= MIN_REVIEWS:
+            buyers = {"stars": stars, "n": int(n), "src": b[2][:40], "url": url,
+                      "ten": (n * stars + PRIOR_WEIGHT * PRIOR_STARS) / (n + PRIOR_WEIGHT) * 2}
+    if len(tests) < MIN_TESTS:
+        tests = []
+    if not tests and not buyers:
+        return None, problems
+    expert = sum(t["ten"] for t in tests) / len(tests) if tests else None
+    score = (0.6 * expert + 0.4 * buyers["ten"] if buyers else expert) if tests else None  # level B shows only the stars, no score
+    return {"score": round(score, 1) if score is not None else None, "expert": round(expert, 1) if expert is not None else None,
+            "tests": [[t["src"], t["score"], t["url"]] for t in tests],
+            "buyers": buyers and {k: buyers[k] for k in ("stars", "n", "src", "url")}}, problems
 
 
 def editor_images(raw):
@@ -231,6 +265,7 @@ def editor_entry(raw):
          "deal": price <= low and real >= MIN_REAL,
          "presale": presale, "fake": bool(old and presale and claimed >= MIN_REAL and old > presale * TOLERANCE)}
     e["imgs"], e["missing"] = editor_images(raw)
+    e["rating"], e["rating_problems"] = rating(raw)
     e["img"] = e["imgs"][0] if e["imgs"] else ""
     first = next((u for u in e["imgs"] if u.startswith("/img/")), "")
     if not (e["deal"] or e["fake"]):
@@ -272,10 +307,11 @@ def editor(path, today, log_path=None):
                 continue
             if e["missing"]:
                 errors.append(f"línea {n}: imagen no encontrada en salida/img/: {', '.join(e['missing'])}")
+            errors += [f"línea {n}: {x}" for x in e["rating_problems"]]
             if not e["day"] <= today <= e["until"]:
                 continue
             if e["deal"]:
-                deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff")}
+                deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff", "rating")}
                              | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [],
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})

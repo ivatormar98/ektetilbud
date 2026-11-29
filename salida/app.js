@@ -176,6 +176,31 @@ function priceChart(d, low) {
   return box;
 }
 
+// Ektetilbud-score with its sources: level A has a score from tests (+ buyers), level B only the buyers' stars
+function ratingBox(r) {
+  const n1 = x => x.toLocaleString("nb-NO", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  const link = (text, url) => { if (!url) return text; const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; };
+  const box = el("div", "f-score"), parts = el("p", "sc-parts"), top = el("p", "sc-top");
+  const how = el("a", "sc-how", "Slik regner vi"); how.href = "/om#score";
+  box.append(top);
+  if (r.score != null) {
+    top.append(el("span", "sc-num", n1(r.score)), "/10 Ektetilbud-score");
+    parts.append(`Tester ${n1(r.expert)} (`);
+    r.tests.forEach(([src, s, url], i) => parts.append(i ? ", " : "", link(`${src} ${s.replace(".", ",")}`, url)));
+    parts.append(")");
+  }
+  if (r.buyers) {
+    const b = r.buyers;
+    if (r.score != null) parts.append(" · ");
+    parts.append(`Kjøpere ${n1(b.stars)}/5 (`, link(`${b.n.toLocaleString("nb-NO")} omtaler hos ${b.src}`, b.url), ")");
+  }
+  if (r.score == null) top.append("Hva kjøperne mener");
+  top.append(how); box.append(parts);
+  // markedsføringsloven § 8: say whether we check that reviews come from real buyers
+  if (r.buyers) box.append(el("p", "f-how", "Omtalene er fra butikken. Vi kontrollerer ikke om de er ekte."));
+  return box;
+}
+
 function openDeal(d) {
   const info = el("div", "f-info");
   const h = el("h1", null, d.name); h.id = "f-name";
@@ -189,6 +214,7 @@ function openDeal(d) {
   if (off) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
   info.append(head, pr, el("p", "f-desc", desc));
   if (d.note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), d.note); info.append(n); }
+  if (d.rating) info.append(ratingBox(d.rating));
   const hs = priceChart(d, low);
   if (!d.editor && d.stores.length > 1) {
     const st = el("dl", "f-stores"); d.stores.forEach(([s, p]) => st.append(el("dt", null, s), el("dd", null, kr(p)))); hs.append(st);

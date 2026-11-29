@@ -146,7 +146,21 @@ def test_precio_logger():
         assert p.seen_prices(log, today)[("sonos beam", "elkjøp")] == {"2026-10-01": 3990, "2026-11-28": 3490}
 
 
+def test_rating():
+    t = "Tek.no|5/6|https://t.no/a; What Hi-Fi|4,5/5|https://w.com/b"
+    a, probs = p.rating({"tester": t, "omtaler": "4.7|3 832|Komplett"})
+    # experts (8.33 + 9) / 2 = 8.67; buyers (3832*4.7 + 20*4.2) / 3852 * 2 = 9.39 -> 0.6*8.67 + 0.4*9.39 = 8.96
+    assert a["score"] == 9.0 and a["expert"] == 8.7 and a["buyers"]["n"] == 3832 and not probs, (a, probs)
+    b, _ = p.rating({"tester": "Tek.no|5/6|https://t.no/a", "omtaler": "4,6|320|Clas Ohlson|https://c.no/x"})
+    assert b["score"] is None and b["tests"] == [] and b["buyers"]["stars"] == 4.6, b  # one test is not enough -> level B
+    assert p.rating({"omtaler": "5|12|Jula"}) == (None, [])  # too few reviews -> level C, no number
+    assert p.rating({"tester": t})[0]["score"] == 8.7  # tests alone still give a score
+    _, probs = p.rating({"tester": "RTINGS|8.2|https://r.com; X|7/5|https://x.no; Y|5/6|http://y.no", "omtaler": "4.5|1.230|Power"})
+    assert len(probs) == 4, probs
+
+
 if __name__ == "__main__":
+    test_rating()
     test_broken_feed_does_not_stop_others()
     test_back_after_month_out_of_stock()
     test_price_log_series()

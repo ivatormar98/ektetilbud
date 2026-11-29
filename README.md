@@ -29,6 +29,11 @@ Apunta solo lo que hayas comprobado tú: eres responsable de lo que publicas com
 
 La ficha de cada chollo tiene un carrusel. Sube las fotos a `salida/img/<carpeta-del-chollo>/` (por ejemplo `salida/img/sonos-beam/1.webp`, `2.webp`…): desde el ordenador, o en GitHub con «Add file → Upload files». Luego pon en la columna `imagenes` de `chollos.csv` los archivos separados por `|`: `sonos-beam/1.webp|sonos-beam/2.webp`. También valen URLs `https://` (las fotos que traen los catálogos de afiliado). La columna `nota` añade una frase tuya en noruego a la ficha.
 
+**Ektetilbud-score** (`rating()` en `pipeline.py`, explicada en `/om#score`), en tres niveles:
+- `tester`: tests con nota numérica, `medio|nota/máximo|https://...` separados por `;` (p. ej. `Tek.no|5/6|https://...;What Hi-Fi|4,5/5|https://...`). Solo medios cuyas condiciones permitan citar la nota (RTINGS no lo permite). Cuentan a partir de 2.
+- `omtaler`: estrellas de compradores, `estrellas|número|tienda|https://...` (el enlace es opcional), p. ej. `4,6|320|Komplett`. Cuentan a partir de 50 opiniones, con media bayesiana (20 opiniones de 4,2).
+- Nivel A (≥2 tests): nota 0-10, tests al 60 % y compradores al 40 % si los hay. Nivel B (solo opiniones): solo las estrellas. Nivel C: nada. Las estrellas siempre llevan el aviso de markedsføringsloven § 8.
+
 Pon en la carpeta un `credito.txt` con la fuente (primera línea, quién) y el enlace (segunda línea). Es solo para nuestro registro: no se muestra en la web y `fotos.py` no lo publica. Usa solo fotos que puedas publicar: las de la sala de prensa de la marca, las del catálogo de afiliado o fotos propias. No copies las de la tienda si no eres su afiliado. Al publicar, `fotos.py` reduce cada foto a 1600 px como máximo; los originales del repositorio no cambian. No ejecutes `fotos.py` en tu ordenador: borraría los `credito.txt`. Sin fotos, la ficha muestra el icono de la categoría.
 
 ## Historial de precios
