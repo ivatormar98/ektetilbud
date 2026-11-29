@@ -26,7 +26,7 @@
 <style>
 /* Grønt lys: forest-tinted neutrals + one acid lime that only ever means "real deal" (Wada #60 + #93). Red = fake. */
 :root{
-  --bg:#f3f8f4;--card:#fff;--raised:#e7efe9;--media:#fff;
+  --bg:#f3f8f4;--card:#fff;--raised:#e7efe9;--media:#fff;--panel:#fff;
   --ink:#0c2514;--ink2:#46584a;--mute:#5f6d62;--line:rgba(12,37,20,.08);--line2:rgba(12,37,20,.14);
   --tag:#bdf226;--tag-h:#cbf959;--tag-ink:#0c2a1b;--tag-text:#4d7002;
   --good:#27762f;--bad:#cc2827;--focus:#0c2514;
@@ -35,13 +35,13 @@
   --ease:cubic-bezier(.22,1,.36,1);
 }
 @media (prefers-color-scheme:dark){:root:not(:has(> head > meta[name="color-scheme"][content="light"])){
-  --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;
+  --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;--panel:#172119;
   --ink:#eaf0eb;--ink2:#aebcb1;--mute:#89968c;--line:rgba(237,244,238,.08);--line2:rgba(237,244,238,.14);
   --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;
   --hero:#010803;--hero2:#0e1610;--shadow:none;--lift:none;
 }}
 :root:has(> head > meta[name="color-scheme"][content="dark"]){
-  --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;
+  --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;--panel:#172119;
   --ink:#eaf0eb;--ink2:#aebcb1;--mute:#89968c;--line:rgba(237,244,238,.08);--line2:rgba(237,244,238,.14);
   --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;
   --hero:#010803;--hero2:#0e1610;--shadow:none;--lift:none;
@@ -87,7 +87,7 @@ h1{font:800 64px/.98 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;le
 .verdict .no b{color:var(--hero-bad);text-decoration:line-through;text-decoration-thickness:2px}
 
 /* deals */
-main{padding:48px 0 64px}
+main.wrap{padding-block:48px 64px}  /* main.wrap: .wrap's padding shorthand would otherwise zero it */
 .head{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .head h2,.fk h2{font:800 34px/1.05 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.01em;text-transform:uppercase;margin:0}
 .head p,.fk>p{margin:4px 0 0;color:var(--ink2);font-size:14px;max-width:42rem}
@@ -175,7 +175,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
   .card .open{height:36px}
 }
 .ficha{max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line2);border-radius:24px;color:var(--ink);
-  background:color-mix(in srgb,var(--card) 84%,transparent);-webkit-backdrop-filter:blur(36px) saturate(1.6);backdrop-filter:blur(36px) saturate(1.6);
+  background:color-mix(in srgb,var(--card) 94%,transparent);-webkit-backdrop-filter:blur(36px) saturate(1.6);backdrop-filter:blur(36px) saturate(1.6);
   box-shadow:0 24px 64px rgba(4,14,8,.28),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden auto;overscroll-behavior:contain;
   opacity:0;transition-property:opacity,transform,display,overlay;transition-duration:.25s;transition-timing-function:var(--ease);transition-behavior:allow-discrete}
 .ficha[open]{opacity:1}
@@ -233,18 +233,18 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .f-price .price{font-size:34px}
 .tag.inline{position:relative;top:auto;left:auto;display:inline-block}
 .f-desc{margin:0;color:var(--ink2);font-size:15px;line-height:1.55}
-.f-note{margin:0;padding:10px 14px;border-left:3px solid var(--tag);background:color-mix(in srgb,var(--raised) 50%,transparent);border-radius:0 10px 10px 0;font-size:14px;color:var(--ink2)}
+.f-note{margin:0;padding:10px 14px;border-left:3px solid var(--tag);background:var(--panel);border-radius:0 10px 10px 0;font-size:14px;color:var(--ink2)}
 .f-note b{color:var(--ink);font-weight:600}
 .f-score{display:grid;gap:4px}
 .f-score p{margin:0}
 .sc-top{display:flex;align-items:baseline;gap:6px;font-size:13px;color:var(--mute)}
 .sc-how{margin-left:auto;font-size:12px}
 /* score dial under the photos; ink, not lime: lime is reserved for the real discount */
-.f-dial{display:flex;align-items:center;gap:16px;margin-top:14px;padding:12px 16px;border-radius:16px;background:color-mix(in srgb,var(--raised) 55%,transparent);border:1px solid var(--line)}
+.f-dial{display:flex;align-items:center;gap:16px;margin-top:14px;padding:12px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line2)}
 .dial{position:relative;width:76px;height:76px;flex:none}
 .dial svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
 .dial circle{fill:none;stroke-width:7}
-.dial .track{stroke:var(--line)}
+.dial .track{stroke:var(--line2)}
 .dial .arc{stroke:var(--ink);stroke-linecap:round}
 .dial-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 24px/1 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .dial-num small{font-size:11px;font-weight:600;color:var(--mute);margin:6px 0 0 1px}
@@ -254,7 +254,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .dial-side a{color:inherit}
 .sc-parts{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .f-score a{color:inherit}
-.f-sec{padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--raised) 55%,transparent);border:1px solid var(--line)}
+.f-sec{padding:12px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line2)}
 .f-sec h2{font-size:12px;font-weight:600;color:var(--mute);margin:0 0 10px}
 .f-sec svg.spark{height:96px;margin:0}
 .f-left{align-self:start;min-width:0}
@@ -263,7 +263,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .ch-tabs{display:flex;gap:2px;padding:2px;border-radius:8px;background:color-mix(in srgb,var(--raised) 75%,transparent)}
 .ch-tabs button{min-height:28px;padding:0 10px;border:0;border-radius:6px;background:none;font:inherit;font-size:12px;color:var(--ink2);cursor:pointer}
 .ch-tabs button[aria-pressed="true"]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-.ch-tabs button:disabled{opacity:.4;cursor:default}
+.ch-tabs button:disabled{display:none}  /* a range with no more data than the shorter one */
 .ch-wrap{position:relative}
 .ch{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
 .ch text{font:12px "Sofia Sans",system-ui,sans-serif;fill:var(--mute);font-variant-numeric:tabular-nums}
