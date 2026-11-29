@@ -11,6 +11,7 @@ Estado a 28 de noviembre de 2026: la web está en producción en [ektetilbud.no]
 | **Chollos a mano** (`chollos.csv`, `nuevo_chollo.py`) | Ofertas verificadas con las reglas del motor, con fotos de prensa y nota de la redacción | Buscar, comprobar y guardar con `nuevo_chollo.py` | En marcha desde el 28-11-2026 |
 | **Adtraction** | Catálogo diario por tienda: precio, foto, EAN y enlace que cobra comisión. Komplett está aquí | Alta como sitio y solicitar cada tienda | Solicitado; hay que volver a enviarlo **antes del 25-01-2027** con más tráfico y contenido |
 | **Partner-ads, Awin, Tradedoubler, Addrevenue** | Lo mismo, con otras tiendas | Igual; en cada red, mira qué tiendas noruegas tiene | Pendiente |
+| **Prisvakt** (`prisvakt.py`, desde el 29-11-2026) | Precio diario de ~160 productos leído de la ficha de 8 tiendas que lo permiten (Power, Zalando, XXL, Kjell, Jula, Intersport, Sport 1, Outnorth). Llena `precios.db`: chollos automáticos a los 14 días y descuentos falsos a los 30 | Ampliar `prisvakt.csv` con URLs (unos 25 por tienda) | En marcha; sin fotos de tienda |
 | **Nuestro historial** (`pipeline.py` + `precios.db`; `precios_vistos.csv` para los chollos a mano) | Descuento real, descuentos falsos y el gráfico de precios de la ficha | Automático con los catálogos; a mano cada vez que revisas un precio | El registro manual empezó el 28-11-2026 |
 | **API de socios de Prisjakt** (Partner Search API) | Cuánto está un producto por debajo de su tendencia de 90 días, con licencia, y enlaces que pagan por clic. **No** da la serie de precios completa | [Formulario de socio](https://prisjakt.lime-forms.com/forms/KyiGQjNsLZUWAxOWaHRS); pide número de organización | Bloqueado: no hay empresa todavía (ver punto 5) |
 | **Usuarios** | Cupones, tiendas sin afiliación, ofertas en tienda física | Formulario «enviar oferta» y votos | Fase 3, solo si hay uso |
@@ -42,7 +43,7 @@ Estado a 28 de noviembre de 2026: la web está en producción en [ektetilbud.no]
 
 ### Fase 2 · Meses 1–2: primeros usuarios
 
-- **Alertas automáticas** en un canal de Telegram o Discord para cada chollo nuevo, generadas desde el mismo pipeline.
+- **Alertas automáticas en Telegram:** hecho (`telegram.py`, 29-11-2026). Falta crear el canal y el bot y poner los secretos (ver README). Facebook, Reddit y Diskusjon se publican a mano: no tienen una API permitida para esto y sus normas castigan la autopromoción automática.
 - **Boletín semanal «Ukens falske tilbud»** (MailerLite o Buttondown, gratis hasta unos 1 000 suscriptores). Es el gancho más compartible.
 - **Dónde moverlo:**
   - Hilos de ofertas de Diskusjon.no y r/norge, respetando sus normas sobre autopromoción.

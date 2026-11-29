@@ -40,6 +40,31 @@ Pon en la carpeta un `credito.txt` con la fuente (primera línea, quién) y el e
 
 La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vistas de 1 mes, 3 meses, 6 meses y 1 año. Los chollos automáticos usan `precios.db`. Los manuales usan nuestro propio registro, `precios_vistos.csv` (`fecha,producto,tienda,precio`): `nuevo_chollo.py` añade una línea cada vez que guardas un chollo, y cada vez que vuelvas a mirar un precio lo apuntas con `python precio.py` (eliges el producto de una lista, pones fecha y precio, y puede publicarlo). Acepta fechas de hasta 365 días atrás, siempre que el precio lo hayas visto tú: en la tienda, en un folleto, en un recibo o en una captura tuya. El producto y la tienda tienen que escribirse igual que en `chollos.csv`. No copies series de precios de otras webs (tampoco a mano desde Prisjakt). No hay fuente legal gratuita de precios pasados: el historial crece desde que empezamos a registrar. La vía con licencia prevista es la API de socios de Prisjakt (ver `PLAN.md`, punto 4).
 
+## Prisvakt (precios automáticos)
+
+`prisvakt.py` lee cada mañana el precio de los productos de `prisvakt.csv` (una URL por línea) directamente de la ficha de la tienda, a partir de sus datos schema.org. Lo guarda como un catálogo más en `feeds/<día>/<tienda>.csv`, y `pipeline.py` lo mete en `precios.db`. Con 14 días de historial salen solos los chollos; con 30 días, los descuentos falsos.
+
+- **Respeta a las tiendas:** cumple `robots.txt`, se identifica como EktetilbudBot, espera 5 s entre peticiones, lee cada tienda una vez al día y para si la tienda responde 403/429.
+- **Tiendas permitidas (condiciones revisadas el 29-11-2026):** Power, Zalando, XXL, Kjell & Company, Jula, Intersport, Sport 1, Lyko y Outnorth.
+- **No añadir nunca:**
+  - Elkjøp, NetOnNet, Biltema y Komplett, porque bloquean bots;
+  - Fjellsport, Clas Ohlson, Kicks e IKEA, porque sus condiciones prohíben copiar la información de producto.
+- **Qué no se guarda:** ni fotos ni descripciones de las tiendas. Solo el nombre, el precio, el precio tachado si lo hay, el EAN y el stock.
+- **Tamaño de la lista:** unos 25 productos por tienda. Una selección pequeña, no el catálogo entero (derecho sui generis de bases de datos de la UE).
+- **Añadir un producto:** pega su URL en `prisvakt.csv`. Si la página no trae datos schema.org con precio en NOK, el log dirá «sin precio legible».
+
+## Telegram
+
+`telegram.py` publica en el canal de Telegram cada chollo nuevo de la web, hasta 3 por ejecución, justo después del despliegue. Si un chollo baja de precio, lo vuelve a publicar. Lo ya publicado queda en `telegram_publicados.txt`, que el workflow guarda en el repo.
+
+Configuración (una vez):
+1. En Telegram, crea un canal público (por ejemplo @ektetilbud).
+2. Habla con @BotFather, crea un bot con `/newbot` y copia el token.
+3. Añade el bot como administrador del canal, con permiso para publicar.
+4. En GitHub: Settings → Secrets and variables → Actions → New repository secret. Crea `TELEGRAM_TOKEN` (el token) y `TELEGRAM_CHAT` (`@ektetilbud`). El token no va nunca en el repo.
+
+Sin esos secretos, `python telegram.py` solo enseña lo que publicaría.
+
 ## Modo claro y oscuro
 
 La web sigue el modo del sistema. El botón sol/luna del menú lo cambia y la elección se guarda en el navegador (localStorage, sin cookies). `salida/tema.js` la aplica antes de pintar la página.

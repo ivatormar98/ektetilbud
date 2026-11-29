@@ -14,7 +14,7 @@ document.getElementById("demo").hidden = !D.demo;
 
 document.getElementById("sub").textContent =
   new Date(D.day).toLocaleDateString("nb-NO", {day: "numeric", month: "long", year: "numeric"}) + (D.products
-    ? ` · ${D.products} produkter i ${D.stores.length} butikker · ${D.deals.length} ekte tilbud · ${D.fakes.length} falske rabatter`
+    ? ` · vi følger ${D.products} priser i ${D.stores.length} butikker · ${D.deals.length} ekte tilbud` + (D.fakes.length ? ` · ${D.fakes.length} falske rabatter` : "")
     : D.deals.length ? ` · ${D.deals.length} ekte tilbud` : "");
 
 function media(img, category) {

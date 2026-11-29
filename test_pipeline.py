@@ -159,6 +159,49 @@ def test_rating():
     assert len(probs) == 4, probs
 
 
+def test_telegram_posts():
+    import telegram
+    d = {"name": "Samsung Galaxy Tab A11+ WiFi 128GB (grå)", "store": "NetOnNet", "price": 1890.0, "ref": 2570, "real": 26, "claimed": 50, "t": 5}
+    assert telegram.slug(d) == "samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet"  # same slug as salida/app.js
+    msg = telegram.message(d)
+    assert "1 890 kr hos NetOnNet" in msg and "Butikken oppgir −50 %" in msg and msg.endswith("#samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet")
+    other = dict(d, name="Sonos Beam", store="Elkjøp", claimed=None, t=9)
+    assert "oppgir" not in telegram.message(other)
+    assert [x["name"] for x in telegram.pending([d, other], set())] == ["Sonos Beam", d["name"]]  # hottest first
+    assert telegram.pending([d], {"samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet|1890"}) == []
+    assert telegram.pending([dict(d, price=1790.0)], {"samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet|1890"})  # new price: post again
+
+
+def test_prisvakt_reads_schema_org():
+    import prisvakt as v
+    page = """<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},
+      {"@type":"Product","name":"Sonos Beam","brand":{"@type":"Brand","name":"Sonos"},"gtin13":"8717755777980",
+       "offers":{"@type":"Offer","price":"4 990,00","priceCurrency":"NOK","availability":"https://schema.org/InStock",
+                 "priceSpecification":[{"@type":"UnitPriceSpecification","priceType":"https://schema.org/StrikethroughPrice","price":5990}]}}]}</script>"""
+    p = v.product_from_html(page)
+    assert p == {"name": "Sonos Beam", "brand": "Sonos", "ean": "8717755777980", "price": "4990.00", "old": "5990", "stock": True}, p
+    sek = page.replace('"NOK"', '"SEK"')
+    assert v.product_from_html(sek) is None  # only Norwegian prices
+    agg = """<script type="application/ld+json">[{"@type":"Product","name":"Jakke","offers":{"@type":"AggregateOffer","lowPrice":837,
+             "priceCurrency":"NOK","availability":"OutOfStock"}}]</script><script type="application/ld+json">{broken</script>"""
+    assert v.product_from_html(agg)["price"] == "837" and v.product_from_html(agg)["stock"] is False
+    assert v.product_from_html("<html>no data</html>") is None
+    xxl = """<script type="application/ld+json">[{"@type":"ProductGroup","name":"Club Tee","hasVariant":[{"@type":"Product","name":"Club Tee S",
+             "offers":{"@type":"Offer","availability":"InStock","priceSpecification":[{"@type":"UnitPriceSpecification","price":249,"priceCurrency":"NOK"}]}}]}]</script>"""
+    assert v.product_from_html(xxl)["price"] == "249" and v.product_from_html(xxl)["name"] == "Club Tee S"  # XXL: price only in priceSpecification
+    sizes = xxl.replace('"hasVariant":[', '"brand":{"name":"Nike"},"hasVariant":[{"@type":"Product","name":"Club Tee XS","gtin13":"1111111111116","offers":{"@type":"Offer","price":199,"availability":"OutOfStock"}},')
+    q = v.product_from_html(sizes)
+    assert q["price"] == "249" and q["name"] == "Club Tee" and q["ean"] == "" and q["brand"] == "Nike", q  # in-stock size, group name, keyed by URL
+    assert v.amount("1.290,00") == "1290.00" and v.amount("1 290,-") == "1290" and v.amount(None) is None
+    assert v.shop_of("https://www.clasohlson.com/no/x") == "clasohlson" and v.shop_of("https://lyko.com/no/a/b") == "lyko"
+    e = v.synthetic_ean("https://www.power.no/x/p-1/")
+    assert len(e) == 14 and e == v.synthetic_ean("https://www.power.no/x/p-1/") and p_clean_ok(e)
+
+
+def p_clean_ok(ean):
+    return p.clean({"ean": ean, "name": "x", "price": "10", "url": "https://a.no"}) is not None
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -170,4 +213,6 @@ if __name__ == "__main__":
     test_clean_rejects_bad_rows()
     test_end_to_end()
     test_precio_logger()
+    test_telegram_posts()
+    test_prisvakt_reads_schema_org()
     print("ok")

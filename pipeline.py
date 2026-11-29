@@ -32,7 +32,8 @@ CATS = [(r"iphone|ipad|galaxy tab|galaxy [saz]\d|mobiltelefon|nettbrett|lesebret
         (r"julekalender", "Jul")]
 
 
-STORE_NAMES = {"elkjop": "Elkjøp", "netonnet": "NetOnNet"}  # feed file name -> shown name; others are capitalized
+STORE_NAMES = {"elkjop": "Elkjøp", "netonnet": "NetOnNet", "xxl": "XXL", "kjell": "Kjell & Company",
+               "sport1": "Sport 1"}  # feed file name -> shown name; others are capitalized
 
 
 def shop(slug):

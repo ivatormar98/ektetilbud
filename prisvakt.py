@@ -1,0 +1,151 @@
+"""Prisvakt: read today's price of every product in prisvakt.csv from its own shop page (schema.org Product data)
+and save one catalog per shop in feeds/<YYYY-MM-DD>/<shop>.csv (Awin columns), so pipeline.py loads it like an affiliate feed.
+Polite on purpose: obeys robots.txt, identifies itself, waits between requests, and runs each shop once a day.
+Only shops that allow it go in the list; Elkjøp, NetOnNet, Biltema and Komplett block bots, so never add them.
+Usage: python prisvakt.py"""
+import csv, datetime as dt, gzip, hashlib, json, re, sqlite3, sys, time, urllib.error, urllib.request, urllib.robotparser
+from pathlib import Path
+
+HERE = Path(__file__).parent
+LIST, DB = HERE / "prisvakt.csv", HERE / "precios.db"
+UA = "Mozilla/5.0 (compatible; EktetilbudBot/1.0; +https://ektetilbud.no/om)"
+PAUSE = 5  # seconds between requests; Zalando answered 429 after ~30 requests at 2.5 s
+BLOCKED = {"elkjop", "netonnet", "biltema", "komplett"}
+COLS = ["ean", "product_name", "brand_name", "merchant_category", "merchant_image_url", "search_price", "product_price_old",
+        "aw_deep_link", "in_stock", "currency"]
+
+
+def shop_of(url):
+    """https://www.clasohlson.com/no/... -> clasohlson"""
+    host = re.sub(r"^www\.", "", urllib.request.urlparse(url).hostname or "")
+    return host.split(".")[0]
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip", "Accept-Language": "nb-NO,nb;q=0.9"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        body = r.read(5_000_000)
+        return (gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body).decode("utf-8", "replace")
+
+
+def nodes(x):
+    """Every dict inside a JSON-LD value (lists, @graph, nested)."""
+    if isinstance(x, list):
+        for v in x:
+            yield from nodes(v)
+    elif isinstance(x, dict):
+        yield x
+        for v in x.values():
+            if isinstance(v, (list, dict)):
+                yield from nodes(v)
+
+
+def is_type(n, t):
+    v = n.get("@type")
+    return t in (v if isinstance(v, list) else [v])
+
+
+def product_from_html(html):
+    """-> {name, brand, ean, price, old, stock} from the page's schema.org Product, or None. Only NOK prices.
+    With several variants (sizes, colours) the first one in stock gives the price, the group gives the name, and the EAN is left
+    empty so the caller keys the product by its URL: otherwise a different size each day would split its price history."""
+    found, group = [], None
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S | re.I):
+        try:
+            data = json.loads(block.strip())
+        except ValueError:
+            continue
+        for p in (n for n in nodes(data) if is_type(n, "Product") or is_type(n, "ProductGroup")):
+            group = group or (p if is_type(p, "ProductGroup") else None)
+            offers = [o for o in nodes(p.get("offers") or []) if is_type(o, "Offer") or is_type(o, "AggregateOffer")]
+            for o in offers:
+                specs = list(nodes(o.get("priceSpecification") or []))
+                strike = [s for s in specs if "StrikethroughPrice" in str(s.get("priceType", ""))]
+                price = amount(o.get("price") or o.get("lowPrice") or next((s.get("price") for s in specs if s not in strike), None))  # XXL: price only in the spec
+                if not price or float(price) <= 0 or (o.get("priceCurrency") or (specs[0].get("priceCurrency") if specs else None) or "NOK").upper() != "NOK":
+                    continue
+                old = strike[0].get("price") if strike else None
+                brand = p.get("brand")
+                found.append({"name": str(p.get("name") or "").strip(), "brand": brand.get("name", "") if isinstance(brand, dict) else str(brand or ""),
+                        "ean": next((str(p[k]) for k in ("gtin13", "gtin", "gtin14", "gtin12", "gtin8") if p.get(k)), ""),
+                        "price": price, "old": amount(old), "stock": "OutOfStock" not in str(o.get("availability", ""))})
+    if not found:
+        return None
+    best = next((x for x in found if x["stock"]), found[0])
+    if len(found) > 1:
+        brand = (group or {}).get("brand")
+        best = dict(best, ean="", name=str((group or {}).get("name") or best["name"]).strip(),
+                    brand=best["brand"] or (brand.get("name", "") if isinstance(brand, dict) else str(brand or "")))
+    return best
+
+
+def amount(v):
+    """'1 290,-' / '1.290,00' / 1290.0 -> '1290.00' style string, or None."""
+    s = re.sub(r"[^\d.,]", "", str(v or "")).strip(".,")
+    if "," in s and "." in s:  # the last separator is the decimal one
+        s = s.replace(".", "") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+    return s.replace(",", ".") or None
+
+
+def synthetic_ean(url):
+    # shortcut: pages without a GTIN get a stable 14-digit id from the URL, so the same product can't be matched across shops; fine until feeds bring real EANs.
+    return "98" + str(int(hashlib.sha1(url.encode()).hexdigest(), 16))[:12]
+
+
+def main():
+    today = dt.date.today().isoformat()
+    with open(LIST, encoding="utf-8-sig", newline="") as f:
+        rows = [r for r in csv.DictReader(f) if (r.get("url") or "").startswith("https://")]
+    done = set()
+    if DB.exists():
+        done = {s for (s,) in sqlite3.connect(DB).execute("SELECT store FROM loaded WHERE day=?", (today,))}
+    by_shop = {}
+    for r in rows:
+        by_shop.setdefault(shop_of(r["url"]), []).append(r)
+    out = HERE / "feeds" / today
+    for shop, items in sorted(by_shop.items()):
+        dest = out / f"{shop}.csv"
+        if shop in BLOCKED or shop in done or dest.exists():
+            print(f"saltado {shop}: {'bloquea bots' if shop in BLOCKED else 'ya leído hoy'}")
+            continue
+        robots = urllib.robotparser.RobotFileParser()
+        try:  # read it with our own User-Agent: RobotFileParser.read() sends "Python-urllib", which some shops answer with 403 = "disallow all"
+            robots.parse(fetch(f"https://{urllib.request.urlparse(items[0]['url']).hostname}/robots.txt").splitlines())
+        except urllib.error.HTTPError as e:
+            if e.code != 404:  # no robots.txt means everything is allowed; any other error means we stay away
+                print(f"saltado {shop}: robots.txt responde {e.code}")
+                continue
+            robots.parse([])
+        except Exception as e:
+            print(f"saltado {shop}: no se puede leer robots.txt ({type(e).__name__})")
+            continue
+        found = []
+        for r in items:
+            if not robots.can_fetch(UA, r["url"]):
+                print(f"  robots.txt no deja leer {r['url']}")
+                continue
+            time.sleep(PAUSE)
+            try:
+                p = product_from_html(fetch(r["url"]))
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                print(f"  fallo {r['url']}: {e}", file=sys.stderr)
+                if getattr(e, "code", None) in (403, 429):
+                    print(f"  {shop} nos bloquea: paro esta tienda")
+                    break
+                continue
+            if not p or not p["name"]:
+                print(f"  sin precio legible: {r['url']}")
+                continue
+            found.append([re.sub(r"\D", "", p["ean"]) or synthetic_ean(r["url"]), p["name"], p["brand"], r.get("categoria", ""), "",
+                          p["price"], p["old"] or "", r["url"], "yes" if p["stock"] else "no", "NOK"])
+        if found:
+            out.mkdir(parents=True, exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(COLS)
+                w.writerows(found)
+        print(f"{shop}: {len(found)} de {len(items)} precios leídos")
+
+
+if __name__ == "__main__":
+    main()

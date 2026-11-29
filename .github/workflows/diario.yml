@@ -33,6 +33,10 @@ jobs:
         run: python descargar_feeds.py
         env:   # add one line per store in fuentes.json
           FEED_KOMPLETT: ${{ secrets.FEED_KOMPLETT }}
+      - name: Prisvakt (priser fra butikker som tillater det, én gang om dagen)
+        run: python prisvakt.py
+        timeout-minutes: 30
+        continue-on-error: true   # a shop that changes its page must not stop the deploy
       - run: pip install --quiet pillow && python fotos.py   # shrink carousel photos in the published copy
       - run: python pipeline.py
       # shortcut: the price history lives in the repo as one SQLite file; move it to a database or release asset once it passes ~50 MB.
@@ -56,3 +60,12 @@ jobs:
         run: sleep 45
       - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
+      # after the deploy, so the link in each post already works; needs the TELEGRAM_TOKEN and TELEGRAM_CHAT secrets
+      - name: Del nye tilbud på Telegram
+        run: |
+          python telegram.py
+          git add telegram_publicados.txt 2>/dev/null || true
+          git diff --cached --quiet || { git commit -m "Telegram $(date -u +%F)" && git pull --rebase --autostash origin main && git push; }
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
