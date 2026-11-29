@@ -71,13 +71,16 @@ def test_editor_deals():
         ["2026-11-01", "Gammel", "Power", "https://p.no/g", "500", "800", "", "", "", "", "", ""],
         # bad link
         ["2026-12-01", "Uten lenke", "Power", "http://p.no", "500", "800", "", "", "", "", "", ""],
+        # ended four days ago, with an inflated claim -> still listed, greyed out, and no longer flagged as fake
+        ["2026-11-20", "Utløpt Q", "Power", "https://p.no/q", "800", "800", "1000", "1600", "", "", "", "2026-11-28", "1000"],
     ]
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / "c.csv"
         with open(f, "w", newline="", encoding="utf-8") as h:
             w = csv.writer(h); w.writerow(p.EDITOR_COLS); w.writerows(rows)
         deals, fakes, errors = p.editor(f, dt.date(2026, 12, 2))
-    assert [d["name"] for d in deals] == ["Robotstøvsuger X", "Nettbrett W"], deals
+    assert [d["name"] for d in deals] == ["Robotstøvsuger X", "Nettbrett W", "Utløpt Q"], deals
+    assert [d["expired"] for d in deals] == [False, False, True] and deals[2]["until"] == "2026-11-28"
     d = deals[0]
     assert d["real"] == 20 and d["claimed"] == 50 and d["aff"] and d["editor"] and d["cat"] == "Rengjøring"
     assert sorted(x["name"] for x in fakes) == ["Hodetelefon Z", "Robotstøvsuger X"], fakes
@@ -169,6 +172,7 @@ def test_telegram_posts():
     assert "oppgir" not in telegram.message(other)
     assert [x["name"] for x in telegram.pending([d, other], set())] == ["Sonos Beam", d["name"]]  # hottest first
     assert telegram.pending([d], {"samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet|1890"}) == []
+    assert telegram.pending([dict(d, expired=True)], set()) == []  # an ended deal is never posted
     assert telegram.pending([dict(d, price=1790.0)], {"samsung-galaxy-tab-a11-wifi-128gb-gra-netonnet|1890"})  # new price: post again
 
 

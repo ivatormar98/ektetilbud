@@ -4,6 +4,8 @@ const ICON = {"Mobil og nettbrett": "smartphone", "Rengjøring": "spray-can", "S
   "Data": "monitor", "Gaming og leker": "gamepad-2", "Kjøkken": "chef-hat", "Hvitevarer": "washing-machine", "Klær og sko": "shirt",
   "Helse og skjønnhet": "droplets", "Jul": "gift", "Annet": "package"};
 const kr = n => Math.round(n).toLocaleString("nb-NO") + " kr";
+const live = D.deals.filter(d => !d.expired);
+const endDate = d => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month: "long"});
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = name => { const i = el("i"); i.dataset.lucide = name; return i; };
 const icons = () => window.lucide && lucide.createIcons();  // page still works if the icon script is blocked
@@ -14,8 +16,8 @@ document.getElementById("demo").hidden = !D.demo;
 
 document.getElementById("sub").textContent =
   new Date(D.day).toLocaleDateString("nb-NO", {day: "numeric", month: "long", year: "numeric"}) + (D.products
-    ? ` · vi følger ${D.products} priser i ${D.stores.length} butikker · ${D.deals.length} ekte tilbud` + (D.fakes.length ? ` · ${D.fakes.length} falske rabatter` : "")
-    : D.deals.length ? ` · ${D.deals.length} ekte tilbud` : "");
+    ? ` · vi følger ${D.products} priser i ${D.stores.length} butikker · ${live.length} ekte tilbud` + (D.fakes.length ? ` · ${D.fakes.length} falske rabatter` : "")
+    : live.length ? ` · ${live.length} ekte tilbud` : "");
 
 function media(img, category) {
   const m = el("div", "media");
@@ -38,8 +40,9 @@ function spark(h) {
 }
 
 function card(d) {
-  const c = el("article", "card"), m = media(d.img, d.cat);
+  const c = el("article", d.expired ? "card expired" : "card"), m = media(d.img, d.cat);
   m.append(el("span", "tag", `−${d.real} %`));
+  if (d.expired) m.append(el("span", "ended", "Utløpt"));  // the grey look alone would carry the state by colour only
   const b = el("div", "body"), pr = el("div", "prices");
   pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)));
   b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", d.editor
@@ -49,10 +52,11 @@ function card(d) {
   if (r?.score != null) b.append(el("div", "rate", `Ektetilbud-score ${n1(r.score)}/10`));
   else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
   // the deal rule guarantees today's price is the store's 30-day low, so say it as a check instead of repeating the price
-  if (d.editor) { const p = el("div", "proof"); p.append(icon("check"), "Laveste pris på 30 dager"); b.append(p); }
+  if (d.expired) b.append(el("div", "proof", `Tilbudet gikk ut ${endDate(d)}`));
+  else if (d.editor) { const p = el("div", "proof"); p.append(icon("check"), "Laveste pris på 30 dager"); b.append(p); }
   else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
   // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
-  if (d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken sier −${d.claimed} %, vi regner −${d.real} %`));
+  if (!d.expired && d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken sier −${d.claimed} %, vi regner −${d.real} %`));
   const o = el("button", "go open", "Se prissjekk"); o.type = "button";
   o.setAttribute("aria-label", `Se prissjekk: ${d.name}`); o.onclick = () => openDeal(d);
   o.append(icon("chevron-right")); b.append(o);
@@ -236,11 +240,13 @@ function openDeal(d) {
   const head = el("div"); head.append(h, el("p", "f-meta", `${d.cat} · ${d.editor ? `Hos ${d.store}` : `Billigst hos ${d.store}`}`));
   const pr = el("div", "f-price"); pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)), el("span", "tag inline", `−${d.real} %`));
   const low = d.editor ? d.low : Math.min(...d.hist.slice(-31));
-  let desc = d.editor
+  let desc = d.expired
+    ? `Tilbudet gikk ut ${endDate(d)}. Da kostet det ${kr(d.price)}, ${d.real} % under vanlig pris på ${kr(d.ref)}. Prisen kan ha endret seg siden.`
+    : d.editor
     ? `Vanligvis ${kr(d.ref)}. Nå ${d.real} % billigere${d.price <= low ? ", og den laveste prisen i butikken de siste 30 dagene" : ""}.`
     : `Medianprisen de siste 90 dagene er ${kr(d.ref)}. Nå ${d.real} % lavere, og den laveste prisen den siste måneden.`;
   const off = d.claimed != null && Math.abs(d.claimed - d.real) >= 5;
-  if (off) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
+  if (off && !d.expired) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
   info.append(head, pr, el("p", "f-desc", desc));
   if (d.note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), d.note); info.append(n); }
   if (d.rating) info.append(ratingBox(d.rating));
@@ -289,7 +295,7 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {  // Safari: light dismiss wi
 function render() {
   const g = document.getElementById("grid"); g.replaceChildren();
   const list = D.deals.filter(d => cat === "Alle" || d.cat === cat)
-    .sort((a, b) => sort === "price" ? a.price - b.price : b[sort] - a[sort]);
+    .sort((a, b) => (a.expired ? 1 : 0) - (b.expired ? 1 : 0) || (sort === "price" ? a.price - b.price : b[sort] - a[sort]));  // live deals first
   list.forEach(d => g.append(card(d)));
   if (!list.length && D.products) g.append(el("p", null, "Ingen ekte tilbud i denne kategorien i dag."));
   if (!list.length && !D.products) {

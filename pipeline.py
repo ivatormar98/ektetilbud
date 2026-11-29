@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 MIN_HISTORY = 14   # days of price history needed before we judge a discount
 MIN_REAL = 10      # % below the 90-day median to count as a deal
+EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
 
 # shortcut: column names as documented by Adtraction (XML) and Awin (CSV); check them against your first real feed.
@@ -294,7 +295,7 @@ def seen_prices(path, today):
 
 
 def editor(path, today, log_path=None):
-    """Hand-picked deals and fake discounts from chollos.csv that are live today, plus a list of rejected lines."""
+    """Hand-picked deals from chollos.csv that are live today or ended in the last EXPIRED_DAYS (flagged "expired"), live fake discounts, and rejected lines."""
     deals, fakes, errors = [], [], []
     if not Path(path).exists():
         return deals, fakes, errors
@@ -309,14 +310,15 @@ def editor(path, today, log_path=None):
             if e["missing"]:
                 errors.append(f"línea {n}: imagen no encontrada en salida/img/: {', '.join(e['missing'])}")
             errors += [f"línea {n}: {x}" for x in e["rating_problems"]]
-            if not e["day"] <= today <= e["until"]:
+            if e["day"] > today or today > e["until"] + dt.timedelta(days=EXPIRED_DAYS):
                 continue
+            expired = today > e["until"]  # shown greyed out for a while, so visitors see the site's track record instead of an empty page
             if e["deal"]:
                 deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff", "rating")}
-                             | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [],
+                             | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [], "expired": expired, "until": e["until"].isoformat(),
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})
-            if e["fake"]:
+            if e["fake"] and not expired:
                 fakes.append({"name": e["name"], "img": e["img"], "cat": e["cat"], "store": e["store"], "price": e["price"], "old": e["old"],
                               "claimed": e["claimed"], "low": e["presale"], "real": round((e["presale"] - e["price"]) / e["presale"] * 100), "url": e["url"]})
     return deals, fakes, errors

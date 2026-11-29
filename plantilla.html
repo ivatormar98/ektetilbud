@@ -125,6 +125,11 @@ svg.spark circle{fill:var(--good)}
 .rate svg{fill:currentColor;stroke:none}
 .proof{color:var(--good);font-weight:500}
 .proof svg{stroke-width:2.5}
+.card.expired{background:var(--raised);box-shadow:none}
+.card.expired .media,.card.expired .tag{filter:grayscale(1);opacity:.55}
+.card.expired .name,.card.expired .price{color:var(--ink2)}
+.card.expired .proof{color:var(--mute);font-weight:400}
+.ended{position:absolute;bottom:8px;left:8px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;line-height:24px;padding:0 8px;border-radius:6px}
 .ad{margin-top:4px;font-size:12px;color:var(--mute);text-align:center}
 .go{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:8px;background:var(--raised);color:var(--ink);text-decoration:none;font-weight:500;font-size:14px;transition:background-color .15s var(--ease)}
 @media (hover:hover){a.go:hover{background:var(--ink);color:var(--bg)}}

@@ -29,8 +29,8 @@ def message(d):
 
 
 def pending(deals, posted):
-    """Deals not yet posted at this price, hottest first (same order as the page)."""
-    return [d for d in sorted(deals, key=lambda x: -x["t"]) if f"{slug(d)}|{d['price']:g}" not in posted]
+    """Live deals not yet posted at this price, hottest first (same order as the page)."""
+    return [d for d in sorted(deals, key=lambda x: -x["t"]) if not d.get("expired") and f"{slug(d)}|{d['price']:g}" not in posted]
 
 
 def main():
