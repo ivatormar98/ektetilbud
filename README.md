@@ -45,12 +45,17 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 `prisvakt.py` lee cada mañana el precio de los productos de `prisvakt.csv` (una URL por línea) directamente de la ficha de la tienda, a partir de sus datos schema.org. Lo guarda como un catálogo más en `feeds/<día>/<tienda>.csv`, y `pipeline.py` lo mete en `precios.db`. Con 14 días de historial salen solos los chollos; con 30 días, los descuentos falsos.
 
 - **Respeta a las tiendas:** cumple `robots.txt`, se identifica como EktetilbudBot, espera 5 s entre peticiones, lee cada tienda una vez al día y para si la tienda responde 403/429.
-- **Tiendas permitidas (condiciones revisadas el 29-11-2026):** Power, Zalando, XXL, Kjell & Company, Jula, Intersport, Sport 1, Lyko y Outnorth.
+- **Tiendas permitidas (condiciones revisadas el 29-11-2026):** Power, Zalando, XXL, Kjell & Company, Jula, Intersport, Sport 1, Outnorth y Lyko.
 - **No añadir nunca:**
   - Elkjøp, NetOnNet, Biltema y Komplett, porque bloquean bots;
   - Fjellsport, Clas Ohlson, Kicks e IKEA, porque sus condiciones prohíben copiar la información de producto.
 - **Qué no se guarda:** ni fotos ni descripciones de las tiendas. Solo el nombre, el precio, el precio tachado si lo hay, el EAN y el stock.
 - **Tamaño de la lista:** unos 25 productos por tienda. Una selección pequeña, no el catálogo entero (derecho sui generis de bases de datos de la UE).
+- **Cómo lee el precio:** igual que PriceBuddy, por estrategias.
+  1. El bloque JSON-LD de schema.org.
+  2. Si no lo hay, un objeto `offers` con el mismo formato metido en el estado de la app, como en Lyko.
+  - La disponibilidad sigue schema.org: preventa, bajo pedido, agotado y descatalogado no cuentan como «en stock».
+- **Aviso de fallos:** si una tienda da menos de la mitad de sus precios, o responde 403/429, el workflow muestra un aviso (`::warning::`) en la ejecución de GitHub Actions.
 - **Añadir un producto:** pega su URL en `prisvakt.csv`. Si la página no trae datos schema.org con precio en NOK, el log dirá «sin precio legible».
 
 ## Telegram

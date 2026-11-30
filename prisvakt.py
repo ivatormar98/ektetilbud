@@ -4,6 +4,7 @@ Polite on purpose: obeys robots.txt, identifies itself, waits between requests, 
 Only shops that allow it go in the list; Elkjøp, NetOnNet, Biltema and Komplett block bots, so never add them.
 Usage: python prisvakt.py"""
 import csv, datetime as dt, gzip, hashlib, json, re, sqlite3, sys, time, urllib.error, urllib.request, urllib.robotparser
+from html import unescape
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -45,6 +46,15 @@ def is_type(n, t):
     return t in (v if isinstance(v, list) else [v])
 
 
+IN_STOCK = ("InStock", "LimitedAvailability", "OnlineOnly", "InStoreOnly")
+
+
+def in_stock(availability):
+    """schema.org ItemAvailability -> bool. PreOrder, BackOrder, SoldOut, Discontinued... are not in stock; no value means we assume it is."""
+    a = str(availability or "")
+    return not a or any(k in a for k in IN_STOCK)
+
+
 def product_from_html(html):
     """-> {name, brand, ean, price, old, stock} from the page's schema.org Product, or None. Only NOK prices.
     With several variants (sizes, colours) the cheapest one in stock gives the price, the group gives the name, and the EAN is left
@@ -68,15 +78,34 @@ def product_from_html(html):
                 brand = p.get("brand")
                 found.append({"name": str(p.get("name") or "").strip(), "brand": brand.get("name", "") if isinstance(brand, dict) else str(brand or ""),
                         "ean": next((str(p[k]) for k in ("gtin13", "gtin", "gtin14", "gtin12", "gtin8") if p.get(k)), ""),
-                        "price": price, "old": amount(old), "stock": "OutOfStock" not in str(o.get("availability", ""))})
+                        "price": price, "old": amount(old), "stock": in_stock(o.get("availability"))})
     if not found:
-        return None
+        return embedded_offer(html)
     best = min((x for x in found if x["stock"]), key=lambda x: float(x["price"]), default=None) or min(found, key=lambda x: float(x["price"]))  # "from X kr", like price sites
     if len(found) > 1:
         brand = (group or {}).get("brand")
         best = dict(best, ean="", name=str((group or {}).get("name") or best["name"]).strip(),
                     brand=best["brand"] or (brand.get("name", "") if isinstance(brand, dict) else str(brand or "")))
     return best
+
+
+def embedded_offer(html):
+    """Fallback for pages without JSON-LD that still embed a schema.org-style "offers" object in their app state (Lyko does).
+    Name from og:title or <title>; a priceSpecification above the price is the store's advertised "before" price."""
+    dec = json.JSONDecoder()
+    for m in re.finditer(r'"offers"\s*:\s*(?=\{)', html):
+        try:
+            o, _ = dec.raw_decode(html, m.end())
+        except ValueError:
+            continue
+        price = amount(o.get("price") or o.get("lowPrice")) if isinstance(o, dict) else None
+        if not price or float(price) <= 0 or str(o.get("priceCurrency") or "").upper() != "NOK":
+            continue
+        spec = next((amount(x.get("price")) for x in nodes(o.get("priceSpecification") or [])), None)
+        name = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]+)"', html) or re.search(r"<title>([^<]+)</title>", html)
+        return {"name": unescape(name[1]).split(" | ")[0].strip() if name else "", "brand": "", "ean": "", "price": price,
+                "old": spec if spec and float(spec) > float(price) else None, "stock": in_stock(o.get("availability"))}
+    return None
 
 
 def amount(v):
@@ -130,7 +159,7 @@ def main():
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 print(f"  fallo {r['url']}: {e}", file=sys.stderr)
                 if getattr(e, "code", None) in (403, 429):
-                    print(f"  {shop} nos bloquea: paro esta tienda")
+                    print(f"::warning title=Prisvakt {shop}::la tienda responde {e.code}; paro esta tienda")
                     break
                 continue
             if not p or not p["name"]:
@@ -145,6 +174,8 @@ def main():
                 w.writerow(COLS)
                 w.writerows(found)
         print(f"{shop}: {len(found)} de {len(items)} precios leídos")
+        if len(found) < len(items) / 2:  # shows up as a warning on the workflow run, like PriceBuddy's scrape-fail notice
+            print(f"::warning title=Prisvakt {shop}::solo {len(found)} de {len(items)} precios; la tienda puede haber cambiado su web o bloquearnos")
 
 
 if __name__ == "__main__":

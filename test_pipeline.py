@@ -198,6 +198,12 @@ def test_prisvakt_reads_schema_org():
     assert q["price"] == "249" and q["name"] == "Club Tee" and q["ean"] == "" and q["brand"] == "Nike", q  # in-stock size, group name, keyed by URL
     cheap = sizes.replace('"price":199,"availability":"OutOfStock"', '"price":199,"availability":"InStock"')
     assert v.product_from_html(cheap)["price"] == "199"  # cheapest size in stock, so the daily series doesn't jump between sizes
+    assert v.in_stock("https://schema.org/InStock") and v.in_stock("LimitedAvailability") and v.in_stock(None)
+    assert not v.in_stock("https://schema.org/PreOrder") and not v.in_stock("BackOrder") and not v.in_stock("SoldOut")
+    lyko = """<meta property="og:title" content="ghd Platinum+ Styler | Lyko.com"><script>window.__S={"p":{"name":"x","offers":{"priceCurrency":"NOK",
+            "price":"2111.85","availability":"http://schema.org/InStock","priceSpecification":{"price":"3249","priceCurrency":"NOK"}}}}</script>"""
+    assert v.product_from_html(lyko) == {"name": "ghd Platinum+ Styler", "brand": "", "ean": "", "price": "2111.85", "old": "3249", "stock": True}
+    assert v.product_from_html(lyko.replace('"NOK",\n', '"SEK",\n')) is None  # embedded offers in another currency are ignored
     assert v.amount("1.290,00") == "1290.00" and v.amount("1 290,-") == "1290" and v.amount(None) is None
     assert v.shop_of("https://www.clasohlson.com/no/x") == "clasohlson" and v.shop_of("https://lyko.com/no/a/b") == "lyko"
     e = v.synthetic_ean("https://www.power.no/x/p-1/")
