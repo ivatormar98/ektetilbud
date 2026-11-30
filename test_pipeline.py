@@ -196,6 +196,8 @@ def test_prisvakt_reads_schema_org():
     sizes = xxl.replace('"hasVariant":[', '"brand":{"name":"Nike"},"hasVariant":[{"@type":"Product","name":"Club Tee XS","gtin13":"1111111111116","offers":{"@type":"Offer","price":199,"availability":"OutOfStock"}},')
     q = v.product_from_html(sizes)
     assert q["price"] == "249" and q["name"] == "Club Tee" and q["ean"] == "" and q["brand"] == "Nike", q  # in-stock size, group name, keyed by URL
+    cheap = sizes.replace('"price":199,"availability":"OutOfStock"', '"price":199,"availability":"InStock"')
+    assert v.product_from_html(cheap)["price"] == "199"  # cheapest size in stock, so the daily series doesn't jump between sizes
     assert v.amount("1.290,00") == "1290.00" and v.amount("1 290,-") == "1290" and v.amount(None) is None
     assert v.shop_of("https://www.clasohlson.com/no/x") == "clasohlson" and v.shop_of("https://lyko.com/no/a/b") == "lyko"
     e = v.synthetic_ean("https://www.power.no/x/p-1/")
@@ -204,6 +206,16 @@ def test_prisvakt_reads_schema_org():
 
 def p_clean_ok(ean):
     return p.clean({"ean": ean, "name": "x", "price": "10", "url": "https://a.no"}) is not None
+
+
+def test_presale_low_needs_history():
+    db = p.connect(":memory:")
+    add = lambda day, price, old: db.execute("INSERT INTO offer VALUES('1','power',?,?,?,'https://p.no',1)", (day, price, old))
+    add("2026-11-29", 2199, None); add("2026-11-30", 2199, 3999)  # one day seen before the "sale": not enough to call it fake
+    assert p.presale_low(db, "1", "power", "2026-11-30") is None
+    for i in range(30):
+        add(p.shift("2026-11-29", -30 + i), 2199, None)  # now the whole 30-day window before the sale is known
+    assert p.presale_low(db, "1", "power", "2026-11-30") == 2199
 
 
 if __name__ == "__main__":
@@ -219,4 +231,5 @@ if __name__ == "__main__":
     test_precio_logger()
     test_telegram_posts()
     test_prisvakt_reads_schema_org()
+    test_presale_low_needs_history()
     print("ok")

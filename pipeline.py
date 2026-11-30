@@ -11,6 +11,7 @@ MIN_HISTORY = 14   # days of price history needed before we judge a discount
 MIN_REAL = 10      # % below the 90-day median to count as a deal
 EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
+PRESALE_DAYS = 25  # days we must have seen in the 30 days before a sale before calling its "before" price fake (allows a few missed runs)
 
 # shortcut: column names as documented by Adtraction (XML) and Awin (CSV); check them against your first real feed.
 FIELDS = {
@@ -133,14 +134,15 @@ def shift(day, n):
 
 
 def presale_low(db, ean, store, day):
-    """Lowest price the store charged in the 30 days before the current sale started (the legal "førpris")."""
+    """Lowest price the store charged in the 30 days before the current sale started (the legal "førpris"), or None if we saw fewer than PRESALE_DAYS of them."""
     start = day
     for d, old in db.execute("SELECT day, old FROM offer WHERE ean=? AND store=? AND day<=? ORDER BY day DESC", (ean, store, day)):
         if old is None:
             break
         start = d
-    return db.execute("SELECT MIN(price) FROM offer WHERE ean=? AND store=? AND day>=? AND day<?",
-                      (ean, store, shift(start, -30), start)).fetchone()[0]
+    low, days = db.execute("SELECT MIN(price), COUNT(DISTINCT day) FROM offer WHERE ean=? AND store=? AND day>=? AND day<?",
+                           (ean, store, shift(start, -30), start)).fetchone()
+    return low if days >= PRESALE_DAYS else None  # a few days of history can't stand in for the legal 30-day low
 
 
 def temp(pct, save, stores):

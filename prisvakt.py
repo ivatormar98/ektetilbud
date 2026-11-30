@@ -47,7 +47,7 @@ def is_type(n, t):
 
 def product_from_html(html):
     """-> {name, brand, ean, price, old, stock} from the page's schema.org Product, or None. Only NOK prices.
-    With several variants (sizes, colours) the first one in stock gives the price, the group gives the name, and the EAN is left
+    With several variants (sizes, colours) the cheapest one in stock gives the price, the group gives the name, and the EAN is left
     empty so the caller keys the product by its URL: otherwise a different size each day would split its price history."""
     found, group = [], None
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S | re.I):
@@ -71,7 +71,7 @@ def product_from_html(html):
                         "price": price, "old": amount(old), "stock": "OutOfStock" not in str(o.get("availability", ""))})
     if not found:
         return None
-    best = next((x for x in found if x["stock"]), found[0])
+    best = min((x for x in found if x["stock"]), key=lambda x: float(x["price"]), default=None) or min(found, key=lambda x: float(x["price"]))  # "from X kr", like price sites
     if len(found) > 1:
         brand = (group or {}).get("brand")
         best = dict(best, ean="", name=str((group or {}).get("name") or best["name"]).strip(),
