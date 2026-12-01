@@ -4,6 +4,9 @@ const ICON = {"Mobil og nettbrett": "smartphone", "Rengjøring": "spray-can", "S
   "Data": "monitor", "Gaming og leker": "gamepad-2", "Kjøkken": "chef-hat", "Hvitevarer": "washing-machine", "Klær og sko": "shirt",
   "Helse og skjønnhet": "droplets", "Jul": "gift", "Annet": "package"};
 const kr = n => Math.round(n).toLocaleString("nb-NO") + " kr";
+// The page is rebuilt once a day (GitHub may run that hours late), so decide "ended" here with today's Oslo date
+const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Europe/Oslo"});  // YYYY-MM-DD
+D.deals.forEach(d => { if (d.until && d.until < today) d.expired = true; });
 const live = D.deals.filter(d => !d.expired);
 const endDate = d => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month: "long"});
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
