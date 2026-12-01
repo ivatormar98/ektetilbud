@@ -25,6 +25,8 @@ Columnas: `fecha` (AAAA-MM-DD), `producto`, `tienda`, `enlace` (https), `precio`
 
 Apunta solo lo que hayas comprobado tú: eres responsable de lo que publicas como redacción.
 
+**Solo tiendas que se comprueban solas** (desde el 1-12-2026). `nuevo_chollo.py` no guarda chollos de Elkjøp, NetOnNet, Biltema ni Komplett: bloquean bots y nadie se enteraría de cuándo acaba la oferta. Volverán cuando llegue su catálogo de afiliado o la API de Prisjakt.
+
 ## Fotos
 
 La ficha de cada chollo tiene un carrusel. Sube las fotos a `salida/img/<carpeta-del-chollo>/` (por ejemplo `salida/img/sonos-beam/1.webp`, `2.webp`…): desde el ordenador, o en GitHub con «Add file → Upload files». Luego pon en la columna `imagenes` de `chollos.csv` los archivos separados por `|`: `sonos-beam/1.webp|sonos-beam/2.webp`. También valen URLs `https://` (las fotos que traen los catálogos de afiliado). La columna `nota` añade una frase tuya en noruego a la ficha.
@@ -66,7 +68,8 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 - `pipeline.editor()` usa la última comprobación de cada chollo:
   - **Si el precio sube más de un 1 % o se agota**, el chollo acaba el día anterior y pasa a gris aunque su `hasta` fuera más tarde.
   - **Si llega el `hasta` y el precio se mantiene**, lo alarga día a día, como mucho `MAX_EXTEND` (30) días.
-- **Elkjøp, NetOnNet y las demás tiendas que bloquean bots** no se comprueban: sus chollos acaban en su `hasta` como siempre.
+- **Un chollo solo sigue activo mientras alguien lo vea a su precio:** acaba `FRESH_DAYS` (3) días después del último avistamiento. Cuentan el día en que se añadió, la comprobación diaria y cualquier precio apuntado con `precio.py`.
+- **Elkjøp, NetOnNet y las demás tiendas que bloquean bots** no se comprueban solas, así que sus chollos se mantienen apuntando el precio con `python precio.py` al menos cada 3 días. Si no, pasan solos a gris.
 - **Dos ejecuciones al día** (05:00 y 13:00 UTC), por si GitHub retrasa la primera. Cada página se lee una sola vez al día.
 - **Gris a medianoche:** el navegador decide si un chollo ha acabado con la fecha de hoy en Oslo, aunque la página no se haya reconstruido todavía.
 

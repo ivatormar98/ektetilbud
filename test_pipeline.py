@@ -80,7 +80,7 @@ def test_editor_deals():
             w = csv.writer(h); w.writerow(p.EDITOR_COLS); w.writerows(rows)
         deals, fakes, errors = p.editor(f, dt.date(2026, 12, 2))
     assert [d["name"] for d in deals] == ["Robotstøvsuger X", "Nettbrett W", "Utløpt Q"], deals
-    assert [d["expired"] for d in deals] == [False, False, True] and deals[2]["until"] == "2026-11-28"
+    assert [d["expired"] for d in deals] == [False, False, True] and deals[2]["until"] == "2026-11-23"  # never seen again after the 20th
     d = deals[0]
     assert d["real"] == 20 and d["claimed"] == 50 and d["aff"] and d["editor"] and d["cat"] == "Rengjøring"
     assert sorted(x["name"] for x in fakes) == ["Hodetelefon Z", "Robotstøvsuger X"], fakes
@@ -246,6 +246,16 @@ def test_follow_deal_checks():
     assert [r["producto"] for r in seguimiento.due(rows, D("2026-12-01"), {("B", "Power")})] == ["A"]  # B done today, C long over
 
 
+def test_fresh_until():
+    import datetime as dt
+    D = dt.date.fromisoformat
+    e = {"day": D("2026-11-28"), "until": D("2026-12-02"), "price": 990.0}
+    assert p.fresh_until(e, {}) == D("2026-12-01")  # only seen the day it was added: live for FRESH_DAYS more
+    assert p.fresh_until(e, {"2026-11-30": 990}) == D("2026-12-02")  # seen again: back to its own end date
+    assert p.fresh_until(e, {"2026-11-29": 1290}) == D("2026-12-01")  # seen at a higher price: that doesn't count
+    assert p.fresh_until(dict(e, until=D("2027-01-05")), {"2026-12-10": 990}) == D("2026-12-13")
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -261,4 +271,5 @@ if __name__ == "__main__":
     test_prisvakt_reads_schema_org()
     test_presale_low_needs_history()
     test_follow_deal_checks()
+    test_fresh_until()
     print("ok")

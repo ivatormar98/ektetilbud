@@ -3,6 +3,7 @@ Usage: python nuevo_chollo.py        (Enter on an optional field leaves it empty
 import csv, datetime as dt, subprocess, sys
 from pathlib import Path
 import pipeline as p
+import prisvakt as v
 from precio import LOG, log_price
 
 CSV = p.HERE / "chollos.csv"
@@ -23,6 +24,9 @@ ASK = [("fecha", "Fecha (AAAA-MM-DD, Enter = hoy)"), ("producto", "Producto"), (
 def main():
     row = {k: input(f"{q}: ").strip() for k, q in ASK}
     row["fecha"] = row["fecha"] or dt.date.today().isoformat()
+    if v.shop_of(row["enlace"]) in v.BLOCKED:  # seguimiento.py can't read the shop, so nobody would notice when the offer ends
+        sys.exit("\nNo se guarda: esta tienda bloquea bots y la web no puede comprobar sola si la oferta sigue o se agota. "
+                 "Solo se publican chollos de tiendas que se comprueban solas (las de prisvakt.py), hasta tener su catálogo de afiliado o la API de Prisjakt.")
     try:
         e = p.editor_entry(row)
     except ValueError as x:

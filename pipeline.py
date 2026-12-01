@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 MIN_HISTORY = 14   # days of price history needed before we judge a discount
 MIN_REAL = 10      # % below the 90-day median to count as a deal
+FRESH_DAYS = 3     # a hand-picked deal stays live only this many days after someone last saw it at its price (shops we can't read)
 MAX_EXTEND = 30    # a deal whose price still holds after its end date is extended day by day, at most this many days
 EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
@@ -327,6 +328,13 @@ def follow(e, check, today):
     return e["until"]
 
 
+def fresh_until(e, seen):
+    """A deal is only as good as its last sighting: end it FRESH_DAYS after the last day its price was seen (the day it was added,
+    seguimiento.py's daily check, or a price logged with precio.py). Elkjøp and NetOnNet block bots, so there only precio.py keeps a deal alive."""
+    days = [e["day"]] + [d for d, v in ((dt.date.fromisoformat(k), v) for k, v in seen.items()) if d >= e["day"] and v <= e["price"] * TOLERANCE]
+    return min(e["until"], max(days) + dt.timedelta(days=FRESH_DAYS))
+
+
 def editor(path, today, log_path=None):
     """Hand-picked deals from chollos.csv that are live today or ended in the last EXPIRED_DAYS (flagged "expired"), live fake discounts, and rejected lines."""
     deals, fakes, errors = [], [], []
@@ -344,7 +352,8 @@ def editor(path, today, log_path=None):
             if e["missing"]:
                 errors.append(f"línea {n}: imagen no encontrada en salida/img/: {', '.join(e['missing'])}")
             errors += [f"línea {n}: {x}" for x in e["rating_problems"]]
-            e["until"] = follow(e, checks.get((e["name"].lower(), e["store"].lower())), today)
+            key = (e["name"].lower(), e["store"].lower())
+            e["until"] = fresh_until(dict(e, until=follow(e, checks.get(key), today)), log.get(key, {}))
             if e["day"] > today or today > e["until"] + dt.timedelta(days=EXPIRED_DAYS):
                 continue
             expired = today > e["until"]  # shown greyed out for a while, so visitors see the site's track record instead of an empty page
