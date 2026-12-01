@@ -125,11 +125,16 @@ svg.spark circle{fill:var(--good)}
 .rate svg{fill:currentColor;stroke:none}
 .proof{color:var(--good);font-weight:500}
 .proof svg{stroke-width:2.5}
-.card.expired{background:var(--raised);box-shadow:none}
-.card.expired .media,.card.expired .tag{filter:grayscale(1);opacity:.55}
-.card.expired .name,.card.expired .price{color:var(--ink2)}
-.card.expired .proof{color:var(--mute);font-weight:400}
-.ended{position:absolute;bottom:8px;left:8px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;line-height:24px;padding:0 8px;border-radius:6px}
+/* ended deals: sink into the page (transparent, dashed) in both themes; a raised fill read as "more important" in dark mode */
+.card.expired{background:transparent;border:1px dashed var(--line2);box-shadow:none}
+.card.expired .media{background:transparent}  /* a white photo box stayed the brightest thing on the dark page */
+.card.expired .media>img,.card.expired .media>svg{filter:grayscale(1);opacity:.55}  /* not the whole box, so the pill stays solid */
+.card.expired .name{color:var(--ink2)}
+.card.expired .price{font-size:20px;color:var(--mute)}
+.card.expired .open{background:none;box-shadow:inset 0 0 0 1px var(--line2)}
+.ended{position:absolute;top:12px;left:12px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;line-height:28px;padding:0 10px;border-radius:6px;white-space:nowrap}
+.ended-h{font:800 22px/1.1 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.01em;text-transform:uppercase;margin:48px 0 4px}
+.ended-p{margin:0 0 16px;color:var(--ink2);font-size:14px}
 .ad{margin-top:4px;font-size:12px;color:var(--mute);text-align:center}
 .go{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:8px;background:var(--raised);color:var(--ink);text-decoration:none;font-weight:500;font-size:14px;transition:background-color .15s var(--ease)}
 @media (hover:hover){a.go:hover{background:var(--ink);color:var(--bg)}}
@@ -173,7 +178,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
   .card{flex-direction:row;align-items:flex-start}
   .card .media{flex:0 0 112px;height:112px}
   .card .media img{padding:8px}
-  .card .tag{top:6px;left:6px;font-size:14px}
+  .card .tag,.card .ended{top:6px;left:6px;font-size:14px}
   .card .body{align-self:stretch;min-width:0;padding:4px 4px 4px 12px}
   .name{min-height:0}
   .card .price{font-size:22px}
@@ -374,6 +379,11 @@ nav .links{margin-left:auto}
     </div>
     <div class="bar" id="bar"></div>
     <div class="grid" id="grid"></div>
+    <div id="ended" hidden>
+      <h3 class="ended-h">Nylig utløpt</h3>
+      <p class="ended-p">Disse tilbudene er over. Prisen kan ha endret seg siden.</p>
+      <div class="grid" id="grid-ended"></div>
+    </div>
   </section>
 
   <section class="fk" id="falske">

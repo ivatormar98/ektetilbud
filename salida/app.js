@@ -8,7 +8,7 @@ const kr = n => Math.round(n).toLocaleString("nb-NO") + " kr";
 const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Europe/Oslo"});  // YYYY-MM-DD
 D.deals.forEach(d => { if (d.until && d.until < today) d.expired = true; });
 const live = D.deals.filter(d => !d.expired);
-const endDate = d => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month: "long"});
+const endDate = (d, month = "long") => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month});
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = name => { const i = el("i"); i.dataset.lucide = name; return i; };
 const icons = () => window.lucide && lucide.createIcons();  // page still works if the icon script is blocked
@@ -44,10 +44,10 @@ function spark(h) {
 
 function card(d) {
   const c = el("article", d.expired ? "card expired" : "card"), m = media(d.img, d.cat);
-  m.append(el("span", "tag", `−${d.real} %`));
-  if (d.expired) m.append(el("span", "ended", "Utløpt"));  // the grey look alone would carry the state by colour only
+  // ended: one pill in the tag's place; the grey look alone would carry the state by colour only
+  m.append(d.expired ? el("span", "ended", `Utløpt ${endDate(d, "short")}`) : el("span", "tag", `−${d.real} %`));
   const b = el("div", "body"), pr = el("div", "prices");
-  pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)));
+  pr.append(el("span", "price", d.expired ? `Var ${kr(d.price)}` : kr(d.price)), el("span", "was", refText(d)));
   b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", d.editor
     ? `Hos ${d.store}`
     : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`));
@@ -55,7 +55,7 @@ function card(d) {
   if (r?.score != null) b.append(el("div", "rate", `Ektetilbud-score ${n1(r.score)}/10`));
   else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
   // the deal rule guarantees today's price is the store's 30-day low, so say it as a check instead of repeating the price
-  if (d.expired) b.append(el("div", "proof", `Tilbudet gikk ut ${endDate(d)}`));
+  if (d.expired) {}  // the pill already says when it ended, and "lowest in 30 days" no longer holds
   else if (d.editor) { const p = el("div", "proof"); p.append(icon("check"), "Laveste pris på 30 dager"); b.append(p); }
   else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
   // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
@@ -296,12 +296,14 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {  // Safari: light dismiss wi
 }
 
 function render() {
-  const g = document.getElementById("grid"); g.replaceChildren();
+  const g = document.getElementById("grid"), ge = document.getElementById("grid-ended"); g.replaceChildren(); ge.replaceChildren();
   const list = D.deals.filter(d => cat === "Alle" || d.cat === cat)
-    .sort((a, b) => (a.expired ? 1 : 0) - (b.expired ? 1 : 0) || (sort === "price" ? a.price - b.price : b[sort] - a[sort]));  // live deals first
-  list.forEach(d => g.append(card(d)));
-  if (!list.length && D.products) g.append(el("p", null, "Ingen ekte tilbud i denne kategorien i dag."));
-  if (!list.length && !D.products) {
+    .sort((a, b) => sort === "price" ? a.price - b.price : b[sort] - a[sort]);
+  list.forEach(d => (d.expired ? ge : g).append(card(d)));  // ended deals get their own block below the live ones
+  document.getElementById("ended").hidden = !ge.children.length;
+  const none = !g.children.length;
+  if (none && (D.products || live.length)) g.append(el("p", null, "Ingen ekte tilbud i denne kategorien i dag."));
+  else if (none) {
     const p = el("p", null, "Vi har nettopp startet og samler priser fra nettbutikkene hver dag. De første ekte tilbudene dukker opp her så snart vi har nok prishistorikk. ");
     const a = el("a", null, "Se et eksempel på hvordan siden vil se ut"); a.href = "/eksempel";
     p.append(a, "."); g.append(p);
