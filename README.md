@@ -58,6 +58,18 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 - **Aviso de fallos:** si una tienda da menos de la mitad de sus precios, o responde 403/429, el workflow muestra un aviso (`::warning::`) en la ejecución de GitHub Actions.
 - **Añadir un producto:** pega su URL en `prisvakt.csv`. Si la página no trae datos schema.org con precio en NOK, el log dirá «sin precio legible».
 
+## Seguimiento de los chollos a mano
+
+`seguimiento.py` corre cada día en el workflow, antes de `pipeline.py`. Lee el precio y el stock de hoy de cada chollo de `chollos.csv` en su propia ficha, con las reglas de la prisvakt: solo tiendas que lo permiten, `robots.txt`, nuestro User-Agent, pausa entre peticiones y una vez al día.
+
+- Guarda cada comprobación en `seguimiento.csv` (`fecha,producto,tienda,precio,stock`) y añade el precio a `precios_vistos.csv`, así que el gráfico de la ficha crece solo.
+- `pipeline.editor()` usa la última comprobación de cada chollo:
+  - **Si el precio sube más de un 1 % o se agota**, el chollo acaba el día anterior y pasa a gris aunque su `hasta` fuera más tarde.
+  - **Si llega el `hasta` y el precio se mantiene**, lo alarga día a día, como mucho `MAX_EXTEND` (30) días.
+- **Elkjøp, NetOnNet y las demás tiendas que bloquean bots** no se comprueban: sus chollos acaban en su `hasta` como siempre.
+- **Dos ejecuciones al día** (05:00 y 13:00 UTC), por si GitHub retrasa la primera. Cada página se lee una sola vez al día.
+- **Gris a medianoche:** el navegador decide si un chollo ha acabado con la fecha de hoy en Oslo, aunque la página no se haya reconstruido todavía.
+
 ## Telegram
 
 `telegram.py` publica en el canal de Telegram cada chollo nuevo de la web, hasta 3 por ejecución, justo después del despliegue. Si un chollo baja de precio, lo vuelve a publicar. Lo ya publicado queda en `telegram_publicados.txt`, que el workflow guarda en el repo.

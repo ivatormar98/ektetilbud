@@ -4,6 +4,7 @@ name: Oppdater tilbud
 on:
   schedule:
     - cron: "0 5 * * *"   # 06:00 Oslo in winter, 07:00 in summer
+    - cron: "0 13 * * *"  # second run: GitHub sometimes starts the first one hours late; prisvakt and seguimiento read each page once a day
   workflow_dispatch:       # "Run workflow" button for a manual run
   push:                    # publish every change (e.g. a new line in chollos.csv); the bot's own precios.db push doesn't retrigger
     branches: [main]
@@ -37,6 +38,10 @@ jobs:
         run: python prisvakt.py
         timeout-minutes: 30
         continue-on-error: true   # a shop that changes its page must not stop the deploy
+      - name: Seguimiento de los chollos a mano (precio y stock de hoy)
+        run: python seguimiento.py
+        timeout-minutes: 10
+        continue-on-error: true
       - run: pip install --quiet pillow && python fotos.py   # shrink carousel photos in the published copy
       - run: python pipeline.py
       # shortcut: the price history lives in the repo as one SQLite file; move it to a database or release asset once it passes ~50 MB.
@@ -44,7 +49,7 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add precios.db
+          git add precios.db seguimiento.csv precios_vistos.csv
           git diff --cached --quiet || git commit -m "Priser $(date -u +%F)"
           git pull --rebase --autostash origin main   # someone may have pushed (e.g. chollos.csv); autostash: fotos.py edits the published copy
           git push

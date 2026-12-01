@@ -224,6 +224,28 @@ def test_presale_low_needs_history():
     assert p.presale_low(db, "1", "power", "2026-11-30") == 2199
 
 
+def test_follow_deal_checks():
+    import datetime as dt
+    D = dt.date.fromisoformat
+    e = {"day": D("2026-11-28"), "until": D("2026-11-30"), "price": 1000.0}
+    assert p.follow(e, None, D("2026-11-29")) == D("2026-11-30")  # never checked: its own end date
+    assert p.follow(e, (D("2026-11-29"), 1290.0, True), D("2026-11-29")) == D("2026-11-28")  # price went up on the 29th: ended the 28th
+    assert p.follow(e, (D("2026-11-29"), 1000.0, False), D("2026-11-29")) == D("2026-11-28")  # sold out
+    assert p.follow(e, (D("2026-11-29"), 1000.0, True), D("2026-11-29")) == D("2026-11-30")  # holds, end date not reached yet
+    assert p.follow(e, (D("2026-12-03"), 1005.0, True), D("2026-12-03")) == D("2026-12-04")  # holds after its end date: extended a day
+    assert p.follow(e, (D("2027-01-20"), 1000.0, True), D("2027-01-20")) == D("2026-12-30")  # never more than MAX_EXTEND days
+    assert p.follow(e, (D("2026-12-03"), 1000.0, True), D("2026-12-10")) == D("2026-11-30")  # an old check doesn't extend
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "seguimiento.csv"
+        f.write_text("fecha,producto,tienda,precio,stock\n2026-11-29,Sonos Beam,Power,3490,yes\n2026-11-30,Sonos Beam,Power,4990,yes\n", encoding="utf-8")
+        assert p.latest_checks(f) == {("sonos beam", "power"): (D("2026-11-30"), 4990.0, True)}
+    import seguimiento
+    rows = [{"fecha": "2026-11-28", "hasta": "2026-11-30", "producto": "A", "tienda": "Power", "enlace": "https://power.no/a"},
+            {"fecha": "2026-11-28", "hasta": "2026-11-30", "producto": "B", "tienda": "Power", "enlace": "https://power.no/b"},
+            {"fecha": "2026-10-01", "hasta": "2026-10-03", "producto": "C", "tienda": "Power", "enlace": "https://power.no/c"}]
+    assert [r["producto"] for r in seguimiento.due(rows, D("2026-12-01"), {("B", "Power")})] == ["A"]  # B done today, C long over
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -238,4 +260,5 @@ if __name__ == "__main__":
     test_telegram_posts()
     test_prisvakt_reads_schema_org()
     test_presale_low_needs_history()
+    test_follow_deal_checks()
     print("ok")

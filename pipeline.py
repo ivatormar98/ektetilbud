@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 MIN_HISTORY = 14   # days of price history needed before we judge a discount
 MIN_REAL = 10      # % below the 90-day median to count as a deal
+MAX_EXTEND = 30    # a deal whose price still holds after its end date is extended day by day, at most this many days
 EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
 PRESALE_DAYS = 25  # days we must have seen in the 30 days before a sale before calling its "before" price fake (allows a few missed runs)
@@ -296,12 +297,43 @@ def seen_prices(path, today):
     return log
 
 
+def latest_checks(path):
+    """seguimiento.csv (fecha,producto,tienda,precio,stock) -> {(product, store): (day, price, in stock)}, the latest check of each deal."""
+    out = {}
+    if not Path(path).exists():
+        return out
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            try:
+                day, price = dt.date.fromisoformat(r["fecha"]), num(r["precio"])
+            except (ValueError, KeyError):
+                continue
+            key = ((r.get("producto") or "").strip().lower(), (r.get("tienda") or "").strip().lower())
+            if price and (key not in out or day >= out[key][0]):
+                out[key] = (day, price, (r.get("stock") or "").strip().lower() == "yes")
+    return out
+
+
+def follow(e, check, today):
+    """Move a hand-picked deal's end date with its latest daily check: end it the day before its price went up or it sold out,
+    and extend it a day at a time while the price holds (at most MAX_EXTEND days past `hasta`)."""
+    if not check or check[0] < e["day"]:
+        return e["until"]
+    day, price, stock = check
+    if not stock or price > e["price"] * TOLERANCE:
+        return min(e["until"], day - dt.timedelta(days=1))
+    if day >= e["until"] and (today - day).days <= 2:  # a fresh check: a check from a week ago says nothing about today
+        return min(day + dt.timedelta(days=1), e["until"] + dt.timedelta(days=MAX_EXTEND))
+    return e["until"]
+
+
 def editor(path, today, log_path=None):
     """Hand-picked deals from chollos.csv that are live today or ended in the last EXPIRED_DAYS (flagged "expired"), live fake discounts, and rejected lines."""
     deals, fakes, errors = [], [], []
     if not Path(path).exists():
         return deals, fakes, errors
     log = seen_prices(log_path or Path(path).with_name("precios_vistos.csv"), today)
+    checks = latest_checks(Path(path).with_name("seguimiento.csv"))
     with open(path, encoding="utf-8-sig", newline="") as f:
         for n, raw in enumerate(csv.DictReader(f), start=2):
             try:
@@ -312,6 +344,7 @@ def editor(path, today, log_path=None):
             if e["missing"]:
                 errors.append(f"línea {n}: imagen no encontrada en salida/img/: {', '.join(e['missing'])}")
             errors += [f"línea {n}: {x}" for x in e["rating_problems"]]
+            e["until"] = follow(e, checks.get((e["name"].lower(), e["store"].lower())), today)
             if e["day"] > today or today > e["until"] + dt.timedelta(days=EXPIRED_DAYS):
                 continue
             expired = today > e["until"]  # shown greyed out for a while, so visitors see the site's track record instead of an empty page

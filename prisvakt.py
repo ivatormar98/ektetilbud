@@ -116,6 +116,21 @@ def amount(v):
     return s.replace(",", ".") or None
 
 
+def robots_for(url):
+    """robots.txt of the URL's host, read with our own User-Agent (RobotFileParser.read() sends "Python-urllib", which some shops
+    answer with 403 = "disallow all"). No robots.txt (404) allows everything. Returns (parser, None) or (None, reason to stay away)."""
+    robots = urllib.robotparser.RobotFileParser()
+    try:
+        robots.parse(fetch(f"https://{urllib.request.urlparse(url).hostname}/robots.txt").splitlines())
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            return None, f"robots.txt responde {e.code}"
+        robots.parse([])
+    except Exception as e:
+        return None, f"no se puede leer robots.txt ({type(e).__name__})"
+    return robots, None
+
+
 def synthetic_ean(url):
     # shortcut: pages without a GTIN get a stable 14-digit id from the URL, so the same product can't be matched across shops; fine until feeds bring real EANs.
     return "98" + str(int(hashlib.sha1(url.encode()).hexdigest(), 16))[:12]
@@ -137,16 +152,9 @@ def main():
         if shop in BLOCKED or shop in done or dest.exists():
             print(f"saltado {shop}: {'bloquea bots' if shop in BLOCKED else 'ya leído hoy'}")
             continue
-        robots = urllib.robotparser.RobotFileParser()
-        try:  # read it with our own User-Agent: RobotFileParser.read() sends "Python-urllib", which some shops answer with 403 = "disallow all"
-            robots.parse(fetch(f"https://{urllib.request.urlparse(items[0]['url']).hostname}/robots.txt").splitlines())
-        except urllib.error.HTTPError as e:
-            if e.code != 404:  # no robots.txt means everything is allowed; any other error means we stay away
-                print(f"saltado {shop}: robots.txt responde {e.code}")
-                continue
-            robots.parse([])
-        except Exception as e:
-            print(f"saltado {shop}: no se puede leer robots.txt ({type(e).__name__})")
+        robots, why = robots_for(items[0]["url"])
+        if not robots:
+            print(f"saltado {shop}: {why}")
             continue
         found = []
         for r in items:
