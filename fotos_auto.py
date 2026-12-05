@@ -2,12 +2,13 @@
 Por cada chollo pregunta a Icecat por su GTIN (o por marca + referencia), comprueba que la marca coincide, se queda con las fotos
 de producto públicas y exige al menos 3, con la primera sobre fondo blanco. Las descarga a salida/img/auto/<slug>/n.webp
 (Icecat pide alojarlas uno mismo) y apunta la fila en fotos_auto.csv, de donde las toma pipeline.py.
+Si Icecat no da 3 fotos y la marca tiene web oficial con fotos por referencia (Samsung, Garmin: BRAND_SOURCES), las toma de ahí.
 Si no hay fotos, apunta el motivo en fotos_icecat.csv y no vuelve a preguntar por ese chollo hasta pasados RETRY_DAYS días.
 Necesita la variable ICECAT_USER (el usuario gratuito de Open Icecat, en GitHub Secrets); sin ella no hace nada.
 Uso: ICECAT_USER=... python fotos_auto.py"""
 import csv, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-from PIL import Image, ImageOps, ImageStat
+from PIL import Image, ImageOps
 
 HERE = Path(__file__).parent
 PENDING, PHOTOS, TRIED = HERE / "fotos_pendientes.csv", HERE / "fotos_auto.csv", HERE / "fotos_icecat.csv"
@@ -39,6 +40,40 @@ def query(row, user):
     return None
 
 
+def model_code(row, pattern):
+    """The maker's code: the mpn if it looks like one, else the first match in the product name."""
+    for text in (row.get("mpn"), row.get("name")):
+        m = re.search(pattern, str(text or "").upper())
+        if m:
+            return m.group(0)
+    return ""
+
+
+def samsung(row):
+    """samsung.com/no's own gallery for the model code (e.g. TQ55LS03HAUXXC), the same images as on its product page."""
+    code = model_code(row, r"\b[A-Z]{2}-?(?=[A-Z0-9]*\d)[A-Z0-9]{6,}(?:/[A-Z]{2})?\b")
+    if not code:
+        return [], "sin referencia de Samsung"
+    url = ("https://searchapi.samsung.com/v6/front/b2c/product/model/list/hybris/bc?siteCode=no&saleSkuYN=N&onlyRequestSkuYN=Y&"
+           + urllib.parse.urlencode({"modelList": code}))
+    products = ((json.loads(get(url)).get("response") or {}).get("resultData") or {}).get("productList") or []
+    model = next((m for p in products for m in p.get("modelList") or [] if norm(m.get("modelCode")) == norm(code)), None)
+    pics = ["https:" + g if g.startswith("//") else g for g in (model or {}).get("galleryImage") or [] if g]
+    return pics, f"samsung.com/no {code}"
+
+
+def garmin(row):
+    """garmin.com's product renders, by part number (010-02862-10): front, five views, right and left."""
+    code = model_code(row, r"\b010-\d{5}-\d{2}\b")
+    if not code:
+        return [], "sin referencia de Garmin"
+    return [f"https://res.garmin.com/nb_NO/products/{code}/v/{v}-lg.jpg" for v in ["cf", "pd-01", "pd-02", "pd-03", "rf", "lf", "pd-04"]], f"garmin.com {code}"
+
+
+# Official brand sites accepted as a photo source (CLAUDE.md, photo rule). Logitech is missing: its images have no URL by part number.
+BRAND_SOURCES = {"samsung": samsung, "garmin": garmin}
+
+
 def same_product(info, row):
     """A GTIN can be reused or point to the wrong sheet: the brand must match, and the maker's code too when both sides have it."""
     brand = norm(info.get("Brand"))
@@ -68,13 +103,15 @@ def to_image(raw):
     return im
 
 
-def white_corners(im, tol=245):
-    """True when the four corners are (almost) white: the product is a cutout on white, as the card's first photo must be."""
+def white_corners(im, tol=240, share=0.98):
+    """True when the whole border strip is (almost) white: the product is a cutout on white, as the card's first photo must be.
+    The whole strip, not just the corners: an infographic on white (Samsung's The Frame) has white corners but text at the edges."""
     w, h = im.size
-    k = max(2, min(w, h) // 40)
+    k = max(2, min(w, h) * 3 // 100)
     gray = im.convert("L")
-    return all(ImageStat.Stat(gray.crop(box)).mean[0] >= tol
-               for box in [(0, 0, k, k), (w - k, 0, w, k), (0, h - k, k, h), (w - k, h - k, w, h)])
+    strips = [gray.crop(box) for box in [(0, 0, w, k), (0, h - k, w, h), (0, k, k, h - k), (w - k, k, w, h - k)]]
+    white = sum(sum(s.histogram()[tol:]) for s in strips)
+    return white >= share * sum(s.width * s.height for s in strips)
 
 
 def white_first(images):
@@ -88,23 +125,37 @@ def slug(row):
             .encode("ascii", "ignore").decode().lower())).strip("-"))[:60].strip("-")
 
 
-def find(row, user, today):
-    """-> (image paths under salida/img/, source note) or (None, reason)."""
+def icecat(row, user):
+    """-> (image URLs, source note, reason why they are not enough)."""
     q = query(row, user)
     if not q:
-        return None, "sin GTIN ni marca + referencia"
+        return [], "", "sin GTIN ni marca + referencia"
     try:
         data = json.loads(get(f"{API}?{urllib.parse.urlencode(q)}")).get("data") or {}
     except urllib.error.HTTPError as e:
-        return None, WHY.get(e.code, f"Icecat responde {e.code}")
+        return [], "", WHY.get(e.code, f"Icecat responde {e.code}")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
-        return None, f"fallo al consultar Icecat ({type(e).__name__})"
+        return [], "", f"fallo al consultar Icecat ({type(e).__name__})"
     info = data.get("GeneralInfo") or {}
     if not same_product(info, row):
-        return None, f"Icecat da otro producto ({info.get('Brand')} {info.get('BrandPartCode')})"
+        return [], "", f"Icecat da otro producto ({info.get('Brand')} {info.get('BrandPartCode')})"
     pics = product_pics(data)
-    if len(pics) < MIN_PHOTOS:
-        return None, f"solo {len(pics)} fotos de producto en Icecat"
+    return pics, f"Open Icecat {info.get('IcecatId', '')}", "" if len(pics) >= MIN_PHOTOS else f"solo {len(pics)} fotos de producto en Icecat"
+
+
+def find(row, user, today):
+    """-> (image paths under salida/img/, source note) or (None, reason). Icecat first, then the brand's own site."""
+    pics, note, why = icecat(row, user)
+    source = BRAND_SOURCES.get(norm(row.get("brand")))
+    if why and source:
+        try:
+            pics, note = source(row)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            pics, note = [], f"fallo al consultar la web de la marca ({type(e).__name__})"
+        if len(pics) < MIN_PHOTOS:
+            return None, f"{why}; {note}" + ("" if note.startswith(("sin ", "fallo")) else f": {len(pics)} fotos")
+    elif why:
+        return None, why
     images = []
     for url in pics[:MAX_PHOTOS + 2]:  # a couple extra in case one fails to download or decode
         time.sleep(PAUSE / 2)
@@ -114,16 +165,16 @@ def find(row, user, today):
             print(f"  foto descartada {url}: {type(e).__name__}", file=sys.stderr)
     images = white_first(images) if len(images) >= MIN_PHOTOS else images
     if images is None:
-        return None, "ninguna foto sobre fondo blanco"
+        return None, f"ninguna foto sobre fondo blanco ({note})"
     if len(images) < MIN_PHOTOS:
-        return None, f"solo {len(images)} fotos descargadas"
+        return None, f"solo {len(images)} fotos descargadas ({note})"
     folder = IMG / slug(row)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for n, im in enumerate(images[:MAX_PHOTOS], 1):
         im.save(folder / f"{n}.webp", "WEBP", quality=80, method=6)
         paths.append(f"auto/{folder.name}/{n}.webp")
-    return paths, f"Open Icecat {info.get('IcecatId', '')} {today}"
+    return paths, f"{note} {today}"
 
 
 def read(path):

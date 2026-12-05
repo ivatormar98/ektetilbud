@@ -317,6 +317,16 @@ def test_fotos_auto():
     assert fa.query(row, "u")["GTIN"] == "8806095337265" and fa.query(dict(row, ean="", mpn="A1"), "u")["ProductCode"] == "A1"
     assert fa.query({"name": "Jakke", "ean": "", "brand": "Stormberg", "mpn": ""}, "u") is None
     assert fa.slug({"store": "XXL", "name": "Cup, sneaker – herre"}) == "xxl-cup-sneaker-herre"
+    frame = {"name": 'Samsung The Frame 55" 4K QLED TV 2026 TQ55LS03HAUXXC', "brand": "Samsung", "mpn": ""}
+    assert fa.samsung.__name__ in str(fa.BRAND_SOURCES) and fa.model_code(frame, r"\b[A-Z]{2}-?(?=[A-Z0-9]*\d)[A-Z0-9]{6,}(?:/[A-Z]{2})?\b") == "TQ55LS03HAUXXC"
+    assert fa.garmin({"name": "Garmin Venu 3", "mpn": "010-02784-01"})[0][0] == "https://res.garmin.com/nb_NO/products/010-02784-01/v/cf-lg.jpg"
+    assert fa.garmin({"name": "Garmin Venu 3", "mpn": ""}) == ([], "sin referencia de Garmin"), "no part number, no guess"
+    fa.icecat, real = (lambda row, user: (["a", "b"], "Open Icecat 1", "solo 2 fotos de producto en Icecat")), fa.icecat
+    try:  # Icecat short of photos + brand without a code: the reason names both, and nothing is downloaded
+        assert fa.find({"name": "Garmin Venu 3", "brand": "Garmin", "mpn": "", "store": "Power"}, "u", "2026-12-05") == (
+            None, "solo 2 fotos de producto en Icecat; sin referencia de Garmin")
+    finally:
+        fa.icecat = real
     db = p.connect(":memory:")  # fotos_pendientes.csv gets the real GTIN, never the synthetic 98... key
     for ean, gtin in [("98123456789012", "7310000000001"), ("98123456789013", ""), ("8806095337265", "8806095337265")]:
         db.execute("INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(?,?,'Samsung','TV','',?,'M1')", (ean, f"P{ean}", gtin))
