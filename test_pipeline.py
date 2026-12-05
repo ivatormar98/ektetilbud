@@ -31,7 +31,10 @@ def test_end_to_end():
         assert (added, skipped) == (80, 40), (added, skipped)
         assert p.ingest(db, tmp) == (0, 0), "second run must skip loaded days"
         r = p.score(db)
+        assert r["deals"] == [] and [h["name"] for h in r["held"]] == ["Producto 4"], "without 3 photos the deal waits"
+        r = p.score(db, photos={f"https://shop/{B}": ["/img/a.webp", "/img/b.webp", "/img/c.webp"]})
         assert [d["name"] for d in r["deals"]] == ["Producto 4"], r["deals"]
+        assert r["deals"][0]["imgs"][0] == r["deals"][0]["img"] == "/img/a.webp" and r["deals"][0]["aff"] and not r["deals"][0]["forpris"]
         assert r["deals"][0]["real"] == 25 and r["deals"][0]["claimed"] == 25
         assert [(f["name"], f["claimed"], f["low"], f["real"]) for f in r["fakes"]] == [("Producto 7", 20, 1000, 0)], r["fakes"]
 
@@ -272,6 +275,22 @@ def test_descubrir_plan():
     assert len(d.plan([dict(r, desde="2027-01-01") for r in small], [f"https://s.no/n{i}" for i in range(9)], {}, today, set())[1]) == 9  # grows by at most 5 a week
 
 
+def test_forpris_deals():
+    db = p.connect(":memory:")
+    three = ["/img/1.webp", "/img/2.webp", "/img/3.webp"]
+    def add(ean, store, day, price, old):
+        db.execute("INSERT OR REPLACE INTO product VALUES(?,?,'','TV','')", (ean, f"P{ean}"))
+        db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,1)", (ean, store, day, price, old, f"https://www.{store}.no/{ean}"))
+    add("1", "power", "2026-12-04", 9990, 14990); add("1", "power", "2026-12-05", 9990, 14990)  # two days of history, sale all along
+    add("2", "lyko", "2026-12-05", 34, 49)            # Lyko's strikethrough isn't a førpris
+    add("3", "xxl", "2026-12-04", 900, None); add("3", "xxl", "2026-12-05", 950, 1290)  # we saw 900 before the "sale": contradicted
+    add("4", "kjell", "2026-12-05", 950, 1000)        # only 5 % off
+    photos = {f"https://www.{s}.no/{e}": three for e, s in [("1", "power"), ("2", "lyko"), ("3", "xxl"), ("4", "kjell")]}
+    r = p.score(db, photos=photos)
+    assert [(d["name"], d["ref"], d["real"], d["forpris"], d["aff"]) for d in r["deals"]] == [("P1", 14990, 33, True, False)], r["deals"]
+    assert p.score(db)["held"][0]["url"] == "https://www.power.no/1", "same deal without photos waits"
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -289,4 +308,5 @@ if __name__ == "__main__":
     test_follow_deal_checks()
     test_fresh_until()
     test_descubrir_plan()
+    test_forpris_deals()
     print("ok")

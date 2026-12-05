@@ -3,7 +3,7 @@
 Usage:  python pipeline.py [feeds_dir] [out.html]        defaults: feeds/  salida/index.html   (history in precios.db)
 Feeds:  feeds/<YYYY-MM-DD>/<store>.xml  (Adtraction format)  or  <store>.csv  (Awin format). One folder per day.
 Run it once a day after downloading the day's feeds; already loaded (day, store) files are skipped."""
-import csv, datetime as dt, hashlib, json, math, re, sqlite3, statistics, sys, xml.etree.ElementTree as ET
+import csv, datetime as dt, hashlib, json, math, re, sqlite3, statistics, sys, urllib.parse, xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -13,6 +13,9 @@ FRESH_DAYS = 3     # a hand-picked deal stays live only this many days after som
 MAX_EXTEND = 30    # a deal whose price still holds after its end date is extended day by day, at most this many days
 EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
+FORPRIS = {"power", "kjell", "xxl"}  # shops whose advertised "before" price is the legal førpris (lowest of the 30 days before
+                                     #   the sale, prisopplysningsforskriften § 9a), as their own pages say (checked 2026-12-05). Lyko's is a "without combo" price.
+MIN_PHOTOS = 3     # an automatic deal is only published with this many photos (fotos_auto.csv); without them it waits in fotos_pendientes.csv
 PRESALE_DAYS = 25  # days we must have seen in the 30 days before a sale before calling its "before" price fake (allows a few missed runs)
 
 # shortcut: column names as documented by Adtraction (XML) and Awin (CSV); check them against your first real feed.
@@ -135,8 +138,8 @@ def shift(day, n):
     return (dt.date.fromisoformat(day) + dt.timedelta(days=n)).isoformat()
 
 
-def presale_low(db, ean, store, day):
-    """Lowest price the store charged in the 30 days before the current sale started (the legal "førpris"), or None if we saw fewer than PRESALE_DAYS of them."""
+def presale_low(db, ean, store, day, need=PRESALE_DAYS):
+    """Lowest price the store charged in the 30 days before the current sale started (the legal "førpris"), or None if we saw fewer than `need` of them."""
     start = day
     for d, old in db.execute("SELECT day, old FROM offer WHERE ean=? AND store=? AND day<=? ORDER BY day DESC", (ean, store, day)):
         if old is None:
@@ -144,14 +147,15 @@ def presale_low(db, ean, store, day):
         start = d
     low, days = db.execute("SELECT MIN(price), COUNT(DISTINCT day) FROM offer WHERE ean=? AND store=? AND day>=? AND day<?",
                            (ean, store, shift(start, -30), start)).fetchone()
-    return low if days >= PRESALE_DAYS else None  # a few days of history can't stand in for the legal 30-day low
+    return low if days >= need and days else None  # a few days of history can't stand in for the legal 30-day low
 
 
 def temp(pct, save, stores):
     return round(pct * 3 + math.log2(1 + max(save, 0) / 10) * 9 + min(stores, 30))
 
 
-def score(db, day=None):
+def score(db, day=None, photos=None):
+    """photos: {product url: [image urls]}; automatic deals with fewer than MIN_PHOTOS go to data["held"] instead of the page."""
     day = day or db.execute("SELECT MAX(day) FROM offer").fetchone()[0] or dt.date.today().isoformat()  # empty db: empty page
     # shortcut: loads 90 days of daily best prices into memory; fine up to ~100k products, move to SQL window functions beyond that.
     hist = {}
@@ -163,7 +167,7 @@ def score(db, day=None):
                              FROM offer o JOIN product p USING(ean) WHERE o.day=? AND o.stock=1 ORDER BY o.price""", (day,)):
         today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img"], row)))
 
-    deals, fakes, no_history = [], [], 0
+    deals, fakes, held, no_history = [], [], [], 0
     for ean, offers in today.items():
         best, past = offers[0], hist.get(ean, [])
         for o in offers:  # check every advertised "before" price against the store's own 30-day low
@@ -173,17 +177,25 @@ def score(db, day=None):
                 if low and claimed >= MIN_REAL and o["old"] > low * TOLERANCE:
                     fakes.append({"name": o["name"], "img": o["img"], "cat": categorize(o["cat"], o["name"]), "store": shop(o["store"]), "price": o["price"], "old": o["old"],
                                   "claimed": claimed, "low": low, "real": round((low - o["price"]) / low * 100), "url": o["url"]})
-        if len(past) < MIN_HISTORY:
-            no_history += 1
-            continue
-        ref = statistics.median(v for _, v in past)
-        low30 = min((v for d, v in past if d >= shift(day, -30)), default=0)  # back after a month out of stock: no 30-day low, not a deal
-        real = round((ref - best["price"]) / ref * 100)
-        if real < MIN_REAL or best["price"] > low30:
-            continue
         claimed = round((best["old"] - best["price"]) / best["old"] * 100) if best["old"] else None
-        deals.append({"name": best["name"], "brand": best["brand"], "cat": categorize(best["cat"], best["name"]), "img": best["img"],
+        no_history += len(past) < MIN_HISTORY
+        ref = statistics.median(v for _, v in past) if len(past) >= MIN_HISTORY else None
+        low30 = min((v for d, v in past if d >= shift(day, -30)), default=0)  # back after a month out of stock: no 30-day low, not a deal
+        forpris = False
+        if not ref or round((ref - best["price"]) / ref * 100) < MIN_REAL or best["price"] > low30:
+            # no history (or the sale itself fills it): trust the store's legal førpris, unless a lower price we saw before the sale contradicts it
+            seen = presale_low(db, ean, best["store"], day, need=1)
+            if not (best["store"] in FORPRIS and claimed is not None and claimed >= MIN_REAL and (seen is None or best["old"] <= seen * TOLERANCE)):
+                continue
+            ref, forpris = best["old"], True
+        real = round((ref - best["price"]) / ref * 100)
+        imgs = (photos or {}).get(best["url"], [])
+        if len(imgs) < MIN_PHOTOS:
+            held.append({"url": best["url"], "name": best["name"], "store": shop(best["store"]), "real": real})
+            continue
+        deals.append({"name": best["name"], "brand": best["brand"], "cat": categorize(best["cat"], best["name"]), "img": imgs[0], "imgs": imgs,
                       "price": best["price"], "store": shop(best["store"]), "url": best["url"], "real": real, "ref": round(ref),
+                      "forpris": forpris, "aff": urllib.parse.urlparse(best["url"]).hostname.removeprefix("www.").split(".")[0] != best["store"],
                       "claimed": claimed, "stores": [[shop(o["store"]), o["price"]] for o in offers],
                       "hist": [v for _, v in past[-60:]] + [best["price"]], "t": temp(real, ref - best["price"], len(offers)),
                       "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM offer WHERE ean=? AND stock=1 AND day>? AND day<=?
@@ -191,7 +203,7 @@ def score(db, day=None):
     deals.sort(key=lambda x: -x["t"])
     fakes.sort(key=lambda x: x["real"] - x["claimed"])
     stores = sorted({shop(o["store"]) for offers in today.values() for o in offers})
-    return {"day": day, "deals": deals, "fakes": fakes, "products": len(today), "stores": stores, "no_history": no_history}
+    return {"day": day, "deals": deals, "fakes": fakes, "held": held, "products": len(today), "stores": stores, "no_history": no_history}
 
 
 EDITOR_COLS = ["fecha", "producto", "tienda", "enlace", "precio", "minimo_30d", "precio_normal", "precio_antes",
@@ -382,8 +394,16 @@ def main():
     out = sys.argv[2] if len(sys.argv) > 2 else HERE / "salida" / "index.html"
     db = connect(HERE / "precios.db")
     added, skipped = ingest(db, feeds)
-    data = score(db)
+    with open(HERE / "fotos_auto.csv", encoding="utf-8-sig", newline="") as f:
+        photos = {r["url"]: editor_images({"imagenes": r["imagenes"]})[0] for r in csv.DictReader(f)}
+    data = score(db, photos=photos)
     picked, picked_fakes, errors = editor(HERE / "chollos.csv", dt.date.today())
+    hand = {d["url"] for d in picked}  # a product that is also a hand-picked deal shows up once, as the hand-picked one
+    data["deals"], data["held"] = [d for d in data["deals"] if d["url"] not in hand], [d for d in data["held"] if d["url"] not in hand]
+    with open(HERE / "fotos_pendientes.csv", "w", encoding="utf-8", newline="") as f:  # deals that wait for photos: what to look for next
+        w = csv.DictWriter(f, fieldnames=["url", "name", "store", "real"], lineterminator="\n")
+        w.writeheader()
+        w.writerows(data["held"])
     data["deals"] = sorted(picked + data["deals"], key=lambda x: -x["t"])
     data["fakes"] = picked_fakes + data["fakes"]
     for e in errors:
@@ -391,7 +411,7 @@ def main():
     build(data, out)
     print(f"cargadas {added} filas nuevas ({skipped} descartadas por inválidas) | día {data['day']}: {data['products']} productos en "
           f"{len(data['stores'])} tiendas -> {len(data['deals'])} chollos reales, {len(data['fakes'])} descuentos falsos, "
-          f"{data['no_history']} sin historial suficiente | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
+          f"{data['no_history']} sin historial suficiente, {len(data['held'])} esperando fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
 
 
 if __name__ == "__main__":

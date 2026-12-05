@@ -141,6 +141,9 @@ Los nombres de columna se han escrito según la documentación de Adtraction y A
 ## Reglas
 
 - **Chollo real:** precio al menos un 10 % por debajo de la mediana del mejor precio de los últimos 90 días y que sea el más bajo de los últimos 30 días. Hacen falta al menos 14 días de historial.
+- **Chollo real sin historial (førpris):** en las tiendas de `FORPRIS` (Power, Kjell y XXL), el precio tachado es por ley el más bajo de los 30 días antes de la campaña (prisopplysningsforskriften § 9a); lo dicen sus propias fichas (comprobado el 5-12-2026). Si el precio de hoy está al menos un 10 % por debajo, es chollo desde el primer día, salvo que hayamos visto un precio más bajo antes de la campaña. Lyko no vale: su tachado es el precio «sin combo». Para añadir una tienda, comprueba primero qué significa su precio tachado.
+- **3 fotos o no se publica:** un chollo automático solo sale con al menos `MIN_PHOTOS` (3) fotos en `fotos_auto.csv` (`url,imagenes`; la URL es la de la ficha, como en `prisvakt.csv`, y las imágenes van como en `chollos.csv`). Los que esperan fotos se apuntan en `fotos_pendientes.csv` en cada ejecución. Un producto que ya es chollo a mano sale una sola vez, como chollo a mano.
+- **Enlaces:** los chollos de la prisvakt enlazan directamente a la tienda, sin «Reklamelenke»; los de catálogos de afiliado sí lo llevan.
 - **Descuento falso:** el «precio antes» que anuncia la tienda es más alto que el precio más bajo que ella misma cobró en los 30 días previos al inicio de la oferta (regla de *førpris*).
 - **Temperatura:** misma fórmula que en Chollos Nórdicos (descuento real, ahorro en coronas y número de tiendas).
 

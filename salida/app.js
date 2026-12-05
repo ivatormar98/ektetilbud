@@ -13,7 +13,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const icon = name => { const i = el("i"); i.dataset.lucide = name; return i; };
 const icons = () => window.lucide && lucide.createIcons();  // page still works if the icon script is blocked
 // labelled, never struck through: a struck price reads as the store's previous price, which this reference is not
-const refText = d => `${d.editor ? "Vanlig pris" : "Median 90 d."} ${kr(d.ref)}`;
+const refText = d => `${d.editor ? "Vanlig pris" : d.forpris ? "Førpris" : "Median 90 d."} ${kr(d.ref)}`;
 let cat = "Alle", sort = "t";
 document.getElementById("demo").hidden = !D.demo;
 
@@ -129,7 +129,7 @@ const shortDate = t => new Date(t).toLocaleDateString("nb-NO", {day: "numeric", 
 function priceChart(d, low) {
   const pts = (d.series || []).map(([day, v]) => [Date.parse(day), v]);
   const end = pts.length ? pts.at(-1)[0] : Date.now(), span = pts.length ? (end - pts[0][0]) / DAY : 0;
-  const refs = d.editor ? [["Vanlig pris", d.ref], ["Laveste 30 dager", low]] : [["Median 90 dager", d.ref]];
+  const refs = d.editor ? [["Vanlig pris", d.ref], ["Laveste 30 dager", low]] : d.forpris ? [["Førpris (laveste 30 dager)", d.ref]] : [["Median 90 dager", d.ref]];
   const box = el("section", "f-sec"), head = el("div", "ch-head"), tabs = el("div", "ch-tabs");
   tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Periode");
   head.append(el("h2", null, "Prisutvikling"), tabs);
@@ -247,6 +247,8 @@ function openDeal(d) {
     ? `Tilbudet gikk ut ${endDate(d)}. Da kostet det ${kr(d.price)}, ${d.real} % under vanlig pris på ${kr(d.ref)}. Prisen kan ha endret seg siden.`
     : d.editor
     ? `Vanligvis ${kr(d.ref)}. Nå ${d.real} % billigere${d.price <= low ? ", og den laveste prisen i butikken de siste 30 dagene" : ""}.`
+    : d.forpris
+    ? `Butikkens førpris er ${kr(d.ref)}: den laveste prisen de siste 30 dagene før kampanjen, som butikken må oppgi etter loven. Nå ${d.real} % lavere.`
     : `Medianprisen de siste 90 dagene er ${kr(d.ref)}. Nå ${d.real} % lavere, og den laveste prisen den siste måneden.`;
   const off = d.claimed != null && Math.abs(d.claimed - d.real) >= 5;
   if (off && !d.expired) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
@@ -259,8 +261,10 @@ function openDeal(d) {
   }
   info.append(hs, el("p", "f-how", d.editor
     ? "Sjekket for hånd: minst 10 % under vanlig pris og ikke over butikkens laveste pris de siste 30 dagene."
+    : d.forpris
+    ? "Sjekket mot butikkens førpris (prisopplysningsforskriften § 9a): minst 10 % under, og ingen lavere pris hos oss før kampanjen. Vi sjekker prisen hver dag og fjerner tilbudet når det er over."
     : "Beregnet fra daglige priser: minst 10 % under medianen de siste 90 dagene og den laveste prisen den siste måneden."));
-  const act = el("div", "f-act"), ad = !d.editor || d.aff;  // feed links are always affiliate links; hand-picked ones say so in chollos.csv
+  const act = el("div", "f-act"), ad = d.editor ? d.aff : d.aff !== false;  // affiliate-feed links are ads; links straight to the shop (prisvakt) aren't
   if (D.demo) act.append(el("span", "go", "Eksempel – ingen lenke"));
   else {
     const a = el("a", "go primary", `Gå til ${d.store}`); a.href = d.url; a.target = "_blank"; a.rel = ad ? "sponsored noopener" : "noopener";
