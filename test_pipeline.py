@@ -1,5 +1,5 @@
 """Self-check for pipeline.py: python test_pipeline.py  (no test framework needed)"""
-import csv, datetime as dt, tempfile
+import csv, datetime as dt, tempfile, xml.etree.ElementTree as ET
 from pathlib import Path
 import pipeline as p
 
@@ -326,6 +326,23 @@ def test_fotos_auto():
                     "8806095337265": ("8806095337265", "Samsung", "M1")}, held
 
 
+def test_site_files_pages_sitemap_feed():
+    root = Path(tempfile.mkdtemp())
+    live = {"name": "Kaffe </script> Æble", "store": "Power", "cat": "Kjøkken", "price": 900, "ref": 1000, "real": 10, "url": "https://power.no/x",
+            "img": "/img/k/1.webp", "imgs": ["/img/k/1.webp"], "editor": True, "aff": False, "until": "2026-12-10", "checked": "2026-12-05", "planned": "2026-12-10"}
+    gone = dict(live, name="Gammel", expired=True)
+    (root / "tilbud").mkdir(); (root / "tilbud" / "borte.html").write_text("x")
+    p.site_files({"day": "2026-12-05", "deals": [live, gone]}, root)
+    assert p.slug(live) == "kaffe-script-aeble-power"
+    assert not (root / "tilbud" / "borte.html").exists()  # pages of deals that left are removed
+    page = (root / "tilbud" / "kaffe-script-aeble-power.html").read_text(encoding="utf-8")
+    assert "</script> Æ" not in page and '"price": 900' in page and "noindex" not in page
+    assert "noindex" in (root / "tilbud" / "gammel-power.html").read_text(encoding="utf-8")
+    assert "gammel" not in (root / "sitemap.xml").read_text() and "kaffe-script-aeble-power" in (root / "sitemap.xml").read_text()
+    ET.fromstring((root / "feed.xml").read_text(encoding="utf-8"))  # valid XML
+    assert "Gammel" not in (root / "feed.xml").read_text(encoding="utf-8")
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -345,4 +362,5 @@ if __name__ == "__main__":
     test_descubrir_plan()
     test_forpris_deals()
     test_fotos_auto()
+    test_site_files_pages_sitemap_feed()
     print("ok")

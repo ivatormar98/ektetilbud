@@ -10,8 +10,38 @@ D.deals.forEach(d => { if (d.until && d.until < today) d.expired = true; });
 const live = D.deals.filter(d => !d.expired);
 const endDate = (d, month = "long") => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month});
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const icon = name => { const i = el("i"); i.dataset.lucide = name; return i; };
-const icons = () => window.lucide && lucide.createIcons();  // page still works if the icon script is blocked
+// the Lucide icons we use (ISC licence, lucide.dev), inlined: the whole library was a quarter of the page's weight
+const ICONS = {
+  "arrow-up-right": '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  "check": '<path d="M20 6 9 17l-5-5"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "star": '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+  "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  "smartphone": '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  "spray-can": '<path d="M3 3h.01"/><path d="M7 5h.01"/><path d="M11 7h.01"/><path d="M3 7h.01"/><path d="M7 9h.01"/><path d="M3 11h.01"/><rect width="4" height="4" x="15" y="5"/><path d="m19 9 2 2v10c0 .6-.4 1-1 1h-6c-.6 0-1-.4-1-1V11l2-2"/><path d="m13 14 8-2"/><path d="m13 19 8-2"/>',
+  "dumbbell": '<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>',
+  "headphones": '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  "tv": '<rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/>',
+  "monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  "gamepad-2": '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+  "chef-hat": '<path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"/><path d="M6 17h12"/>',
+  "washing-machine": '<path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/>',
+  "shirt": '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+  "droplets": '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>',
+  "gift": '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+  "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>'};
+const icon = name => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true"})) s.setAttribute(k, v);
+  s.innerHTML = ICONS[name] || ICONS.package; return s;
+};
+// "sjekket i dag": the last day we saw the price (hand-picked deals: seguimiento.py / precio.py; the rest: the day's prices)
+const dayText = (iso, month = "short") => new Date(iso).toLocaleDateString("nb-NO", {day: "numeric", month});
+const checkedText = d => {
+  const c = d.checked || D.day, ago = Math.round((new Date(today) - new Date(c)) / 864e5);
+  return ago <= 0 ? "sjekket i dag" : ago === 1 ? "sjekket i går" : `sjekket ${dayText(c)}`;
+};
 // labelled, never struck through: a struck price reads as the store's previous price, which this reference is not
 const refText = d => `${d.editor ? "Vanlig pris" : d.forpris ? "Førpris" : "Median 90 d."} ${kr(d.ref)}`;
 let cat = "Alle", sort = "t";
@@ -22,9 +52,16 @@ document.getElementById("sub").textContent =
     ? ` · vi følger ${D.products} priser i ${D.stores.length} butikker · ${live.length} ekte tilbud` + (D.fakes.length ? ` · ${D.fakes.length} falske rabatter` : "")
     : live.length ? ` · ${live.length} ekte tilbud` : "");
 
+// our own photos have a small copy (n.t.webp, made by fotos.py in CI); fall back to the big one where it doesn't exist (local preview)
+function small(im, src) {
+  if (!src.startsWith("/img/")) { im.src = src; return; }
+  im.onerror = () => { im.onerror = null; im.src = src; };
+  im.src = src.replace(/\.(\w+)$/, ".t.$1");
+}
+
 function media(img, category) {
   const m = el("div", "media");
-  if (img) { const i = el("img"); i.src = img; i.alt = ""; i.loading = "lazy"; m.append(i); }
+  if (img) { const i = el("img"); small(i, img); i.alt = ""; i.loading = "lazy"; m.append(i); }
   else { m.classList.add("noimg"); m.append(icon(ICON[category] || "package")); }
   return m;
 }
@@ -48,9 +85,9 @@ function card(d) {
   m.append(d.expired ? el("span", "ended", `Utløpt ${endDate(d, "short")}`) : el("span", "tag", `−${d.real} %`));
   const b = el("div", "body"), pr = el("div", "prices");
   pr.append(el("span", "price", d.expired ? `Var ${kr(d.price)}` : kr(d.price)), el("span", "was", refText(d)));
-  b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", d.editor
+  b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", (d.editor
     ? `Hos ${d.store}`
-    : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`));
+    : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`) + (d.expired ? "" : ` · ${checkedText(d)}`)));
   const r = d.rating;  // level A: our score out of 10; level B: the buyers' stars out of 5
   if (r?.score != null) b.append(el("div", "rate", `Ektetilbud-score ${n1(r.score)}/10`));
   else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
@@ -92,7 +129,7 @@ function gallery(d) {
   thumbs.setAttribute("role", "group"); thumbs.setAttribute("aria-label", "Velg bilde"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
   const marks = imgs.map((src, i) => {
     const m = el("button"), t = el("img"); m.type = "button"; m.setAttribute("aria-label", `Bilde ${i + 1} av ${imgs.length}`); m.onclick = () => go(i);
-    t.src = src; t.alt = ""; t.loading = "lazy"; t.decoding = "async"; m.append(t); return m;
+    small(t, src); t.alt = ""; t.loading = "lazy"; t.decoding = "async"; m.append(t); return m;
   });
   thumbs.append(...marks);
   let pending = null, settled = 0, frame = 0;
@@ -253,14 +290,17 @@ function openDeal(d) {
   const off = d.claimed != null && Math.abs(d.claimed - d.real) >= 5;
   if (off && !d.expired) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
   info.append(head, pr, el("p", "f-desc", desc));
-  if (d.note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), d.note); info.append(n); }
+  // a deal kept alive past its planned end: the editor's note (often "gjelder t.o.m. ...") no longer holds
+  const outlived = d.editor && !d.expired && d.planned && d.planned < today;
+  const note = outlived ? `Tilbudet skulle vare til ${dayText(d.planned, "long")}, men prisen holder fortsatt. Vi sjekker den hver dag.` : d.note;
+  if (note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), note); info.append(n); }
   if (d.rating) info.append(ratingBox(d.rating));
   const hs = priceChart(d, low);
   if (!d.editor && d.stores.length > 1) {
     const st = el("dl", "f-stores"); d.stores.forEach(([s, p]) => st.append(el("dt", null, s), el("dd", null, kr(p)))); hs.append(st);
   }
   info.append(hs, el("p", "f-how", d.editor
-    ? "Sjekket for hånd: minst 10 % under vanlig pris og ikke over butikkens laveste pris de siste 30 dagene."
+    ? `Valgt for hånd: minst 10 % under vanlig pris og ikke over butikkens laveste pris de siste 30 dagene. Vi sjekker prisen hver dag og fjerner tilbudet når den går opp eller varen blir utsolgt. Sist ${checkedText(d)}.`
     : d.forpris
     ? "Sjekket mot butikkens førpris (prisopplysningsforskriften § 9a): minst 10 % under, og ingen lavere pris hos oss før kampanjen. Vi sjekker prisen hver dag og fjerner tilbudet når det er over."
     : "Beregnet fra daglige priser: minst 10 % under medianen de siste 90 dagene og den laveste prisen den siste måneden."));
@@ -272,7 +312,7 @@ function openDeal(d) {
     a.onclick = a.onauxclick = e => { if (e.button < 2) window.goatcounter?.count?.({path: `klikk/${slug(d)}`, title: `${d.store}: ${d.name}`, event: true}); };
     a.append(icon("arrow-up-right")); act.append(a);
   }
-  const url = `${location.origin}${location.pathname}#${slug(d)}`, sh = el("button", "go share", "Del"); sh.type = "button";
+  const url = D.demo ? `${location.origin}${location.pathname}#${slug(d)}` : `${location.origin}/tilbud/${slug(d)}`, sh = el("button", "go share", "Del"); sh.type = "button";
   sh.onclick = async () => {
     try { if (navigator.share) await navigator.share({title: d.name, url}); else { await navigator.clipboard.writeText(url); sh.textContent = "Lenke kopiert"; } }
     catch { /* the user closed the share sheet */ }
@@ -282,7 +322,7 @@ function openDeal(d) {
   const left = el("div", "f-left"); left.append(gallery(d));
   if (d.rating) left.append(scoreDial(d.rating));
   document.getElementById("f-body").replaceChildren(left, info);
-  sheet.showModal(); icons();
+  sheet.showModal();
   // focus the main action without scrolling to it (on a phone it sits at the bottom, below the photos)
   (act.querySelector("a") || sheet.querySelector(".x")).focus({preventScroll: true}); sheet.scrollTop = 0;
   // shareable link that opens this sheet; its own history entry so the phone's back gesture closes the sheet instead of leaving the site
@@ -314,7 +354,6 @@ function render() {
     const a = el("a", null, "Se et eksempel på hvordan siden vil se ut"); a.href = "/eksempel";
     p.append(a, "."); g.append(p);
   }
-  icons();
 }
 
 const bar = document.getElementById("bar");
@@ -340,7 +379,11 @@ D.fakes.forEach(f => {
   tr.append(ti, tp, el("td", null, f.store), claim, real);
   fb.append(tr);
 });
-if (!D.fakes.length) { const tr = el("tr"), td = el("td", "mute", "Ingen i dag."); td.colSpan = 5; tr.append(td); fb.append(tr); }
+if (!D.fakes.length) {  // an empty table reads as broken; say why it is empty and show what one looks like
+  const p = el("p", "fk-none", "Ingen falske rabatter blant prisene vi følger i dag. For å avsløre en må vi ha sett prisen de 30 dagene før salget, så listen fylles etter hvert som historikken vokser. ");
+  const a = el("a", null, "Se et eksempel"); a.href = "/eksempel"; p.append(a, ".");
+  fb.closest(".tbl").replaceWith(p);
+}
 render();
 const linked = D.deals.find(d => slug(d) === decodeURIComponent(location.hash.slice(1)));
 if (linked) openDeal(linked);

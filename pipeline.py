@@ -3,7 +3,7 @@
 Usage:  python pipeline.py [feeds_dir] [out.html]        defaults: feeds/  salida/index.html   (history in precios.db)
 Feeds:  feeds/<YYYY-MM-DD>/<store>.xml  (Adtraction format)  or  <store>.csv  (Awin format). One folder per day.
 Run it once a day after downloading the day's feeds; already loaded (day, store) files are skipped."""
-import csv, datetime as dt, hashlib, json, math, re, sqlite3, statistics, sys, urllib.parse, xml.etree.ElementTree as ET
+import csv, datetime as dt, hashlib, html, json, math, re, sqlite3, statistics, sys, unicodedata, urllib.parse, xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -375,13 +375,17 @@ def editor(path, today, log_path=None):
                 errors.append(f"línea {n}: imagen no encontrada en salida/img/: {', '.join(e['missing'])}")
             errors += [f"línea {n}: {x}" for x in e["rating_problems"]]
             key = (e["name"].lower(), e["store"].lower())
+            planned = e["until"]
             e["until"] = fresh_until(dict(e, until=follow(e, checks.get(key), today)), log.get(key, {}))
+            # last day someone (seguimiento.py, precio.py or the editor) saw it at its price: shown as "sjekket ..."
+            checked = max([e["day"]] + [d for d in map(dt.date.fromisoformat, log.get(key, {})) if d <= today and log[key][d.isoformat()] <= e["price"] * TOLERANCE])
             if e["day"] > today or today > e["until"] + dt.timedelta(days=EXPIRED_DAYS):
                 continue
             expired = today > e["until"]  # shown greyed out for a while, so visitors see the site's track record instead of an empty page
             if e["deal"]:
                 deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff", "rating")}
                              | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [], "expired": expired, "until": e["until"].isoformat(),
+                                "planned": planned.isoformat(), "checked": checked.isoformat(),
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})
             if e["fake"] and not expired:
@@ -390,13 +394,137 @@ def editor(path, today, log_path=None):
     return deals, fakes, errors
 
 
+SITE = "https://ektetilbud.no"
+PAGES = ["/", "/black-friday", "/om", "/personvern"]  # the hand-written pages, for the sitemap
+
+
+def slug(d):
+    """Same slug as app.js: the deal page /tilbud/<slug> and the sheet's #<slug>."""
+    s = f"{d['name']}-{d['store']}".lower().replace("æ", "ae").replace("ø", "o").replace("å", "a")
+    return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", s)).strip("-")[:90]
+
+
+def kr(n):
+    return f"{round(n):,}".replace(",", "\u00a0") + " kr"
+
+
+def ref_text(d):
+    return ("Vanlig pris" if d.get("editor") else "Førpris" if d.get("forpris") else "Median 90 d.") + " " + kr(d["ref"])
+
+
+def deal_page(d, day):
+    """One static page per deal: something Google, AI answers and a Reddit link preview can read (the sheet lives behind a #hash)."""
+    e, url, img = html.escape, f"{SITE}/tilbud/{slug(d)}", d.get("img") or ""
+    img = SITE + img if img.startswith("/") else img
+    ad = d.get("aff") if d.get("editor") else d.get("aff") is not False
+    until = dt.date.fromisoformat(d["until"]).strftime("%d.%m.%Y") if d.get("until") else ""
+    if d.get("expired"):
+        title, status = f"{d['name']} – tilbudet er over", f"Tilbudet gikk ut {until}. Da kostet det {kr(d['price'])} hos {d['store']}. Prisen kan ha endret seg siden."
+    else:
+        title = f"{d['name']} – {kr(d['price'])} hos {d['store']} (−{d['real']} %)"
+        status = f"{kr(d['price'])} hos {d['store']}, {d['real']} % under {ref_text(d)[0].lower() + ref_text(d)[1:]}. Sjekket {dt.date.fromisoformat(d.get('checked') or day).strftime('%d.%m.%Y')}."
+    desc = status if len(status) <= 160 else status[:157] + "…"
+    ld = {"@context": "https://schema.org", "@type": "Product", "name": d["name"], "image": [SITE + i if i.startswith("/") else i for i in d.get("imgs") or [d.get("img")] if i]}
+    if d.get("brand"):
+        ld["brand"] = {"@type": "Brand", "name": d["brand"]}
+    if not d.get("expired"):
+        ld["offers"] = {"@type": "Offer", "price": round(d["price"]), "priceCurrency": "NOK", "availability": "https://schema.org/InStock",
+                        "url": d["url"], "seller": {"@type": "Organization", "name": d["store"]}}
+    ld = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
+    go = "" if d.get("expired") else (f'<p><a class="btn" href="{e(d["url"])}" rel="{"sponsored noopener" if ad else "noopener"}">Gå til {e(d["store"])}</a></p>'
+                                      + ('<p class="ad">Reklamelenke</p>' if ad else ""))
+    note = f'<p><b>Redaksjonen:</b> {e(d["note"])}</p>' if d.get("note") and not d.get("expired") and d.get("planned", "9") >= day else ""
+    return f"""<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/tema.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ivatormar.goatcounter.com; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{e(title)} | Ektetilbud</title>
+<meta name="description" content="{e(desc)}">
+<link rel="canonical" href="{url}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Ektetilbud" href="/feed.xml">
+<meta property="og:type" content="product">
+<meta property="og:site_name" content="Ektetilbud">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{e(img or SITE + '/og.png')}">
+<meta name="twitter:card" content="summary_large_image">
+{'<meta name="robots" content="noindex">' if d.get("expired") else ""}
+<script type="application/ld+json">{ld}</script>
+<link rel="stylesheet" href="/fonts.css">
+<script data-goatcounter="https://ivatormar.goatcounter.com/count" async src="/count.js"></script>
+<link rel="stylesheet" href="/side.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Hovedmeny">
+      <a class="logo" href="/"><span class="mini" aria-hidden="true"></span>Ektetilbud</a>
+      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
+    </nav>
+    <div class="intro">
+      <p class="kicker">{e(d["cat"])}</p>
+      <h1>{e(d["name"])}</h1>
+      <p class="lead">{e(status)}</p>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<article class="deal">
+  {f'<img class="deal-img" src="{e(d["img"])}" alt="{e(d["name"])}" width="560" height="420">' if d.get("img") else ""}
+  {note}
+  <p>{"Valgt for hånd og sjekket hver dag" if d.get("editor") else "Funnet i de daglige prisene"}: minst 10 % under {"vanlig pris" if d.get("editor") else "førprisen" if d.get("forpris") else "medianen de siste 90 dagene"}, og ikke dyrere enn den laveste prisen de siste 30 dagene. <a href="/om">Slik regner vi</a>.</p>
+  {go}
+  <p><a href="/#{slug(d)}">Se prisgrafen og flere ekte tilbud</a></p>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Ektetilbud viser bare tilbud som faktisk er billigere enn vanlig.</p>
+    <nav aria-label="Bunnmeny"><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def site_files(data, root):
+    """salida/tilbud/<slug>.html for every deal on the page, sitemap.xml (live deals only) and feed.xml (RSS of live deals)."""
+    root, day = Path(root), data["day"]
+    pages = root / "tilbud"
+    pages.mkdir(exist_ok=True)
+    for old in pages.glob("*.html"):  # a deal that left the page takes its page with it
+        old.unlink()
+    live = [d for d in data["deals"] if not d.get("expired")]
+    for d in data["deals"]:
+        (pages / f"{slug(d)}.html").write_text(deal_page(d, day), encoding="utf-8")
+    urls = [SITE + p for p in PAGES] + [f"{SITE}/tilbud/{slug(d)}" for d in live]
+    (root / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                      + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+    e, now = html.escape, dt.datetime.combine(dt.date.fromisoformat(day), dt.time(6)).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    items = "".join(f"""  <item><title>{e(f"{d['name']} – {kr(d['price'])} hos {d['store']} (−{d['real']} %)")}</title><link>{SITE}/tilbud/{slug(d)}</link>
+    <guid isPermaLink="false">{slug(d)}-{round(d['price'])}</guid><description>{e(f"{ref_text(d)}. Nå {d['real']} % billigere.")}</description><pubDate>{now}</pubDate></item>\n""" for d in live)
+    (root / "feed.xml").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Ektetilbud</title><link>{SITE}/</link><description>Bare tilbud som faktisk er billigere</description><language>nb</language>
+{items}</channel></rss>
+""", encoding="utf-8")
+
+
 def build(data, out):
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")  # nothing in the data can close the <script> block
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     v = hashlib.sha256((HERE / "salida" / "app.js").read_bytes()).hexdigest()[:8]  # new app.js -> new URL, so no stale cached copy
-    html = (HERE / "plantilla.html").read_text(encoding="utf-8").replace('src="/app.js"', f'src="/app.js?v={v}"')
-    out.write_text(html.replace("/*DATA*/null", blob), encoding="utf-8")
+    page = (HERE / "plantilla.html").read_text(encoding="utf-8").replace('src="/app.js"', f'src="/app.js?v={v}"')
+    out.write_text(page.replace("/*DATA*/null", blob), encoding="utf-8")
 
 
 def main():
@@ -419,6 +547,7 @@ def main():
     for e in errors:
         print(f"chollos.csv {e}")
     build(data, out)
+    site_files(data, Path(out).parent)
     print(f"cargadas {added} filas nuevas ({skipped} descartadas por inválidas) | día {data['day']}: {data['products']} productos en "
           f"{len(data['stores'])} tiendas -> {len(data['deals'])} chollos reales, {len(data['fakes'])} descuentos falsos, "
           f"{data['no_history']} sin historial suficiente, {len(data['held'])} esperando fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")

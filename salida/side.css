@@ -60,7 +60,9 @@ footer p{margin:0;max-width:44rem}
 footer nav{height:auto;gap:16px}
 @media (max-width:860px){
   .wrap{padding:0 16px}
-  nav .links{display:none}
+  .hero nav{flex-wrap:wrap;height:auto;padding:14px 0 4px;row-gap:4px}  /* phones: the links get their own scrollable row */
+  nav .links{order:3;width:100%;margin-left:0;gap:20px;overflow-x:auto;white-space:nowrap;font-size:14px}
+  nav .links a{padding:8px 0}
   .tema{margin-left:auto}
   h1{font-size:42px}
   .intro{padding:24px 0 40px}
@@ -79,3 +81,5 @@ footer nav{height:auto;gap:16px}
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .tema .to-light{display:inline}
 nav .links{margin-left:auto}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.deal-img{display:block;width:100%;max-width:560px;height:auto;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:16px;padding:16px}
+.deal .ad{font-size:12px;color:var(--mute);margin-top:-8px}

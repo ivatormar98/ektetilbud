@@ -2,3 +2,6 @@ feeds/
 *.part
 __pycache__/
 salida/index.html
+salida/tilbud/
+salida/feed.xml
+salida/sitemap.xml

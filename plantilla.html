@@ -9,6 +9,8 @@
 <title>Ektetilbud – bare tilbud som faktisk er billigere</title>
 <meta name="description" content="Vi sjekker prisene i norske nettbutikker hver dag og viser bare tilbud som faktisk er billigere enn vanlig. Falske rabatter avslører vi.">
 <link rel="canonical" href="https://ektetilbud.no/">
+<link rel="alternate" type="application/rss+xml" title="Ektetilbud – ekte tilbud hver dag" href="/feed.xml">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Ektetilbud","url":"https://ektetilbud.no/","inLanguage":"nb","description":"Bare tilbud som faktisk er billigere. Vi sjekker prisene i norske nettbutikker hver dag og avslører falske rabatter."}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
@@ -65,8 +67,8 @@ nav{display:flex;align-items:center;justify-content:space-between;height:64px}
 nav .links{display:flex;gap:24px;font-size:14px;color:var(--hero-ink2)}
 nav .links a{text-decoration:none;transition:color .15s var(--ease)}
 nav .links a:hover{color:var(--hero-ink)}
-.hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:48px 0 64px}
-h1{font:800 64px/.98 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.005em;text-transform:uppercase;margin:0;max-width:16ch}
+.hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;padding:32px 0 48px}  /* short: the deals should start above the fold on a laptop */
+h1{font:800 56px/.98 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.005em;text-transform:uppercase;margin:0;max-width:16ch}
 .lead{font-size:18px;line-height:28px;color:var(--hero-ink2);margin:20px 0 0;max-width:34rem}
 .actions{display:flex;gap:12px;margin-top:32px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:10px;font-weight:500;text-decoration:none;transition:background-color .15s var(--ease),transform .15s var(--ease)}
@@ -91,6 +93,7 @@ main.wrap{padding-block:48px 64px}  /* main.wrap: .wrap's padding shorthand woul
 .head{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .head h2,.fk h2{font:800 34px/1.05 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.01em;text-transform:uppercase;margin:0}
 .head p,.fk>p{margin:4px 0 0;color:var(--ink2);font-size:14px;max-width:42rem}
+.fk>p.fk-none{margin-top:16px;font-size:15px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:24px}
 .chip{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--card);color:var(--ink2);font:inherit;font-size:14px;cursor:pointer;transition:background-color .15s var(--ease),color .15s var(--ease)}
 @media (hover:hover){.chip:hover{color:var(--ink)}}
@@ -161,9 +164,15 @@ footer p{margin:0;max-width:44rem}
 footer nav{height:auto;gap:16px}
 
 @media (max-width:860px){
-  .hero-grid{grid-template-columns:1fr;gap:32px;padding:32px 0 48px}
-  h1{font-size:44px}
-  nav .links{display:none}
+  .hero-grid{grid-template-columns:1fr;gap:32px;padding:16px 0 32px}
+  h1{font-size:40px}
+  .lead{font-size:16px;line-height:24px;margin-top:12px}
+  .actions{margin-top:20px}
+  .sub{margin-top:16px}
+  .explain{display:none}  /* phones: the deals first; the fake-discount section and /om explain the idea */
+  .hero nav{flex-wrap:wrap;height:auto;padding:14px 0 4px;row-gap:4px}  /* the links get their own scrollable row */
+  nav .links{order:3;width:100%;margin-left:0;gap:20px;overflow-x:auto;white-space:nowrap;font-size:14px}
+  nav .links a{padding:8px 0}
   .tema{margin-left:auto}
   .wrap{padding:0 16px}
 }
@@ -374,7 +383,7 @@ nav .links{margin-left:auto}
     <div class="head">
       <div>
         <h2>Dagens tilbud</h2>
-        <p>Minst 10 % under prisen de siste 90 dagene, og den laveste prisen den siste måneden.</p>
+        <p>Minst 10 % under vanlig pris, og ikke dyrere enn den laveste prisen de siste 30 dagene.</p>
       </div>
     </div>
     <div class="bar" id="bar"></div>
@@ -404,12 +413,11 @@ nav .links{margin-left:auto}
 </footer>
 
 <dialog class="ficha" id="ficha" closedby="any" aria-labelledby="f-name">
-  <form method="dialog"><button class="x" aria-label="Lukk"><i data-lucide="x"></i></button></form>
+  <form method="dialog"><button class="x" aria-label="Lukk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>
   <div class="f-grid" id="f-body"></div>
 </dialog>
 
 <script type="application/json" id="data">/*DATA*/null</script>
-<script src="/lucide.min.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

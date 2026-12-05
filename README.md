@@ -116,7 +116,7 @@ La web sigue el modo del sistema. El botón sol/luna del menú lo cambia y la el
 |---|---|
 | `pipeline.py` | Carga los catálogos en `precios.db`, calcula los chollos y los descuentos falsos y genera la página |
 | `plantilla.html` | Diseño de la página; el pipeline mete los datos donde pone `/*DATA*/null` (un bloque JSON, sin código) |
-| `salida/app.js`, `salida/lucide.min.js` | Lógica de la página e iconos, servidos desde la propia web: la política CSP solo permite scripts propios. GoatCounter (`salida/count.js`, copia del script oficial) envía a `https://ivatormar.goatcounter.com`, permitido en `connect-src`. Para no contar tus propias visitas, abre https://ektetilbud.no/#toggle-goatcounter una vez en cada navegador |
+| `salida/app.js` | Lógica de la página e iconos (los de Lucide que usamos, metidos en `ICONS`), servidos desde la propia web: la política CSP solo permite scripts propios. GoatCounter (`salida/count.js`, copia del script oficial) envía a `https://ivatormar.goatcounter.com`, permitido en `connect-src`. Para no contar tus propias visitas, abre https://ektetilbud.no/#toggle-goatcounter una vez en cada navegador |
 | `salida/robots.txt`, `salida/sitemap.xml`, `salida/og.png`, `salida/favicon.svg` | SEO y vista previa al compartir. Si añades una página nueva, añádela al sitemap y copia las etiquetas `og:` del `<head>` |
 | `salida/fonts.css`, `salida/fonts/` | Fuentes servidas desde la propia web (sin Google Fonts, que enviaba la IP del visitante a Google) |
 | `test_pipeline.py` | Prueba un chollo real, un descuento falso y filas inválidas |
