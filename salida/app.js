@@ -264,6 +264,8 @@ function openDeal(d) {
   if (D.demo) act.append(el("span", "go", "Eksempel – ingen lenke"));
   else {
     const a = el("a", "go primary", `Gå til ${d.store}`); a.href = d.url; a.target = "_blank"; a.rel = ad ? "sponsored noopener" : "noopener";
+    // one GoatCounter event per click to the shop (left or middle button): "klikk/<deal>" in the dashboard
+    a.onclick = a.onauxclick = e => { if (e.button < 2) window.goatcounter?.count?.({path: `klikk/${slug(d)}`, title: `${d.store}: ${d.name}`, event: true}); };
     a.append(icon("arrow-up-right")); act.append(a);
   }
   const url = `${location.origin}${location.pathname}#${slug(d)}`, sh = el("button", "go share", "Del"); sh.type = "button";
