@@ -34,6 +34,11 @@ jobs:
         run: python descargar_feeds.py
         env:   # add one line per store in fuentes.json
           FEED_KOMPLETT: ${{ secrets.FEED_KOMPLETT }}
+      - name: Descubrir productos nuevos para la prisvakt (lunes, primera ejecución)
+        if: github.event.schedule == '0 5 * * *'
+        run: if [ "$(date -u +%u)" = "1" ]; then python descubrir.py; else echo "descubrir.py solo corre los lunes"; fi
+        timeout-minutes: 20
+        continue-on-error: true
       - name: Prisvakt (priser fra butikker som tillater det, én gang om dagen)
         run: python prisvakt.py
         timeout-minutes: 30
@@ -49,7 +54,7 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add precios.db seguimiento.csv precios_vistos.csv
+          git add precios.db seguimiento.csv precios_vistos.csv prisvakt.csv
           git diff --cached --quiet || git commit -m "Priser $(date -u +%F)"
           git pull --rebase --autostash origin main   # someone may have pushed (e.g. chollos.csv); autostash: fotos.py edits the published copy
           git push

@@ -60,6 +60,19 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 - **Aviso de fallos:** si una tienda da menos de la mitad de sus precios, o responde 403/429, el workflow muestra un aviso (`::warning::`) en la ejecución de GitHub Actions.
 - **Añadir un producto:** pega su URL en `prisvakt.csv`. Si la página no trae datos schema.org con precio en NOK, el log dirá «sin precio legible».
 
+## Descubrir productos nuevos
+
+`descubrir.py` corre los lunes, en la primera ejecución del workflow y antes de la prisvakt. Mira lo que cada tienda permitida está empujando y renueva `prisvakt.csv` solo, para que puedan salir chollos nuevos sin que nadie añada URLs.
+
+- **De dónde saca los productos:** portada y páginas de ofertas de Zalando, XXL, Jula, Intersport, Sport 1, Lyko y Kjell. Outnorth carga sus productos con JavaScript, así que conserva su lista fija. En Power, su lista «populære akkurat nå» (`/api/v2/recs/home`, permitida por su `robots.txt`).
+- **Reglas de rotación, lentas a propósito:** un producto necesita semanas de historial para poder ser chollo.
+  - Como mucho `CAP` (25) productos por tienda.
+  - Como mucho `MAX_SWAP` (5) altas nuevas por tienda y semana.
+  - **Nunca sale:** un producto con menos de `MIN_AGE` (30) días en la lista, uno que haya cambiado de precio en las últimas 3 semanas o uno que sea un chollo a mano.
+  - **Sale primero:** lo que lleve 3 semanas sin moverse.
+- **Antes de añadir un producto, comprueba que la prisvakt puede leer su ficha** (precio y stock). Lo nuevo se apunta con la fecha en la columna `desde`.
+- **Mismas reglas que la prisvakt:** `robots.txt`, nuestro User-Agent y 5 s entre peticiones.
+
 ## Seguimiento de los chollos a mano
 
 `seguimiento.py` corre cada día en el workflow, antes de `pipeline.py`. Lee el precio y el stock de hoy de cada chollo de `chollos.csv` en su propia ficha, con las reglas de la prisvakt: solo tiendas que lo permiten, `robots.txt`, nuestro User-Agent, pausa entre peticiones y una vez al día.

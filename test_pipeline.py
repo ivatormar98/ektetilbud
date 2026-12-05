@@ -256,6 +256,22 @@ def test_fresh_until():
     assert p.fresh_until(dict(e, until=D("2027-01-05")), {"2026-12-10": 990}) == D("2026-12-13")
 
 
+def test_descubrir_plan():
+    import datetime as dt, descubrir as d
+    today = dt.date(2027, 1, 10)
+    old = lambda i: {"url": f"https://s.no/{i}", "categoria": "", "desde": "2026-11-29"}
+    rows = [old(i) for i in range(25)]
+    info = {r["url"]: (dt.date(2026, 11, 29), 1) for r in rows}  # all quiet for weeks
+    info["https://s.no/0"] = (dt.date(2026, 11, 29), 3)           # this one moved in price: stays
+    kept, tries = d.plan(rows, [f"https://s.no/new{i}" for i in range(20)] + ["https://s.no/3"], info, today, {"https://s.no/1"})
+    assert len(kept) == 20 and {"https://s.no/0", "https://s.no/1"} <= {r["url"] for r in kept}  # moved and hand-picked are kept
+    assert len(tries) == 15 and "https://s.no/3" not in tries  # room for 5, three candidates per free slot, nothing already tracked
+    young = [dict(r, desde="2027-01-01") for r in rows]
+    assert len(d.plan(young, ["https://s.no/x"], {}, today, set())[0]) == 25  # under MIN_AGE days: nothing dropped
+    small = rows[:13]
+    assert len(d.plan([dict(r, desde="2027-01-01") for r in small], [f"https://s.no/n{i}" for i in range(9)], {}, today, set())[1]) == 9  # grows by at most 5 a week
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -272,4 +288,5 @@ if __name__ == "__main__":
     test_presale_low_needs_history()
     test_follow_deal_checks()
     test_fresh_until()
+    test_descubrir_plan()
     print("ok")
