@@ -38,6 +38,14 @@ La ficha de cada chollo tiene un carrusel. Sube las fotos a `salida/img/<carpeta
 
 Pon en la carpeta un `credito.txt` con la fuente (primera línea, quién) y el enlace (segunda línea). Es solo para nuestro registro: no se muestra en la web y `fotos.py` no lo publica. Usa solo fotos que puedas publicar: las de la sala de prensa de la marca, las del catálogo de afiliado o fotos propias. No copies las de la tienda si no eres su afiliado. Al publicar, `fotos.py` reduce cada foto a 1600 px como máximo; los originales del repositorio no cambian. No ejecutes `fotos.py` en tu ordenador: borraría los `credito.txt`. Sin fotos, la ficha muestra el icono de la categoría.
 
+## Fotos automáticas (Open Icecat)
+
+`fotos_auto.py` corre en CI antes de `pipeline.py`. Lee `fotos_pendientes.csv` (los chollos automáticos retenidos por no tener 3 fotos, con su `ean`, `brand` y `mpn`) y pregunta a [Open Icecat](https://icecat.biz) por el GTIN o, si no lo hay, por marca + referencia. Solo acepta la ficha si la marca coincide (y la referencia, cuando ambos lados la tienen), se queda con las fotos de producto públicas (sin logos ni fotos de ambiente), exige 3 y pone primero una sobre fondo blanco. Las descarga a `salida/img/auto/<tienda>-<producto>/n.webp` (1200 px como máximo) y añade la fila a `fotos_auto.csv` (`url,imagenes,fuente`; la fuente es el `IcecatId` y la fecha). Lo que no encuentra queda en `fotos_icecat.csv` con el motivo (no está en Icecat, de pago, la marca no lo abre, sin GTIN, sin foto sobre blanco…) y no se vuelve a preguntar hasta pasados 7 días: esa lista dice a qué marcas hay que escribir.
+
+- **Necesita el secreto `ICECAT_USER`:** el usuario gratuito de Open Icecat. Sin él, el paso no hace nada.
+- **Licencia:** el aviso «AS IS» de Open Icecat está en el pie de la portada y en `/om#bilder`, y `robots.txt` cierra el paso a los rastreadores que copian contenido para entrenar IA, como pide su política de uso.
+- **Probarlo en local** sin tocar el repo: importa `fotos_auto`, cambia `PENDING`, `PHOTOS`, `TRIED` e `IMG` a una carpeta temporal y usa el usuario de demostración `openicecat-live`.
+
 ## Historial de precios
 
 La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vistas de 1 mes, 3 meses, 6 meses y 1 año. Los chollos automáticos usan `precios.db`. Los manuales usan nuestro propio registro, `precios_vistos.csv` (`fecha,producto,tienda,precio`): `nuevo_chollo.py` añade una línea cada vez que guardas un chollo, y cada vez que vuelvas a mirar un precio lo apuntas con `python precio.py` (eliges el producto de una lista, pones fecha y precio, y puede publicarlo). Acepta fechas de hasta 365 días atrás, siempre que el precio lo hayas visto tú: en la tienda, en un folleto, en un recibo o en una captura tuya. El producto y la tienda tienen que escribirse igual que en `chollos.csv`. No copies series de precios de otras webs (tampoco a mano desde Prisjakt). No hay fuente legal gratuita de precios pasados: el historial crece desde que empezamos a registrar. La vía con licencia prevista es la API de socios de Prisjakt (ver `PLAN.md`, punto 4).
@@ -51,7 +59,7 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 - **No añadir nunca:**
   - Elkjøp, NetOnNet, Biltema y Komplett, porque bloquean bots;
   - Fjellsport, Clas Ohlson, Kicks e IKEA, porque sus condiciones prohíben copiar la información de producto.
-- **Qué no se guarda:** ni fotos ni descripciones de las tiendas. Solo el nombre, el precio, el precio tachado si lo hay, el EAN y el stock.
+- **Qué no se guarda:** ni fotos ni descripciones de las tiendas. Solo el nombre, la marca, el precio, el precio tachado si lo hay, el EAN, la referencia del fabricante (`mpn`) y el stock. Los productos con tallas se guardan con una clave sintética por URL (empieza por 98), pero también con el GTIN real de una de sus tallas (columna `product_GTIN`), que es lo que usa `fotos_auto.py`.
 - **Tamaño de la lista:** unos 25 productos por tienda. Una selección pequeña, no el catálogo entero (derecho sui generis de bases de datos de la UE).
 - **Cómo lee el precio:** igual que PriceBuddy, por estrategias.
   1. El bloque JSON-LD de schema.org.
@@ -126,7 +134,7 @@ Los nombres de columna se han escrito según la documentación de Adtraction y A
 
 ## Publicarlo (GitHub Pages, gratis)
 
-`.github/workflows/diario.yml` se ejecuta cada mañana y con cada push a `main`. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), reduce las fotos y quita los `.txt` de la copia publicada (`fotos.py`), guarda `precios.db` en el repositorio y publica la carpeta `salida/`.
+`.github/workflows/diario.yml` se ejecuta cada mañana y con cada push a `main`. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), busca fotos en Open Icecat para los chollos automáticos que esperan (`fotos_auto.py`), reduce las fotos y quita los `.txt` de la copia publicada (`fotos.py`), guarda `precios.db` en el repositorio y publica la carpeta `salida/`.
 
 1. Crea un repositorio en GitHub con el contenido de esta carpeta. Antes, borra `precios.db` para que no se mezclen los datos de la demo.
 2. En GitHub, ve a Settings → Pages → Source y elige «GitHub Actions».

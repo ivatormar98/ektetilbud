@@ -1,4 +1,19 @@
 User-agent: *
 Allow: /
 
+# Crawlers that copy pages to train AI models or resell content: not allowed (also required by the Open Icecat licence for its product images).
+# Search engines and AI search assistants that link back to us are still welcome.
+User-agent: GPTBot
+User-agent: CCBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: meta-externalagent
+User-agent: cohere-training-data-crawler
+User-agent: Diffbot
+User-agent: img2dataset
+Disallow: /
+
 Sitemap: https://ektetilbud.no/sitemap.xml

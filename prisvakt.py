@@ -13,7 +13,7 @@ UA = "Mozilla/5.0 (compatible; EktetilbudBot/1.0; +https://ektetilbud.no/om)"
 PAUSE = 5  # seconds between requests; Zalando answered 429 after ~30 requests at 2.5 s
 BLOCKED = {"elkjop", "netonnet", "biltema", "komplett"}
 COLS = ["ean", "product_name", "brand_name", "merchant_category", "merchant_image_url", "search_price", "product_price_old",
-        "aw_deep_link", "in_stock", "currency"]
+        "aw_deep_link", "in_stock", "currency", "product_GTIN", "mpn"]  # last two: the real GTIN (even one size's) and maker's code, for fotos_auto.py
 
 
 def shop_of(url):
@@ -78,13 +78,14 @@ def product_from_html(html):
                 brand = p.get("brand")
                 found.append({"name": str(p.get("name") or "").strip(), "brand": brand.get("name", "") if isinstance(brand, dict) else str(brand or ""),
                         "ean": next((str(p[k]) for k in ("gtin13", "gtin", "gtin14", "gtin12", "gtin8") if p.get(k)), ""),
+                        "mpn": str(p.get("mpn") or (group or {}).get("mpn") or "").strip(),
                         "price": price, "old": amount(old), "stock": in_stock(o.get("availability"))})
     if not found:
         return embedded_offer(html)
     best = min((x for x in found if x["stock"]), key=lambda x: float(x["price"]), default=None) or min(found, key=lambda x: float(x["price"]))  # "from X kr", like price sites
     if len(found) > 1:
         brand = (group or {}).get("brand")
-        best = dict(best, ean="", name=str((group or {}).get("name") or best["name"]).strip(),
+        best = dict(best, ean="", gtin=best["ean"], name=str((group or {}).get("name") or best["name"]).strip(),
                     brand=best["brand"] or (brand.get("name", "") if isinstance(brand, dict) else str(brand or "")))
     return best
 
@@ -103,7 +104,7 @@ def embedded_offer(html):
             continue
         spec = next((amount(x.get("price")) for x in nodes(o.get("priceSpecification") or [])), None)
         name = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]+)"', html) or re.search(r"<title>([^<]+)</title>", html)
-        return {"name": unescape(name[1]).split(" | ")[0].strip() if name else "", "brand": "", "ean": "", "price": price,
+        return {"name": unescape(name[1]).split(" | ")[0].strip() if name else "", "brand": "", "ean": "", "mpn": "", "price": price,
                 "old": spec if spec and float(spec) > float(price) else None, "stock": in_stock(o.get("availability"))}
     return None
 
@@ -174,7 +175,8 @@ def main():
                 print(f"  sin precio legible: {r['url']}")
                 continue
             found.append([re.sub(r"\D", "", p["ean"]) or synthetic_ean(r["url"]), p["name"], p["brand"], r.get("categoria", ""), "",
-                          p["price"], p["old"] or "", r["url"], "yes" if p["stock"] else "no", "NOK"])
+                          p["price"], p["old"] or "", r["url"], "yes" if p["stock"] else "no", "NOK",
+                          re.sub(r"\D", "", p.get("gtin", p["ean"])), p["mpn"]])
         if found:
             out.mkdir(parents=True, exist_ok=True)
             with open(dest, "w", encoding="utf-8", newline="") as f:

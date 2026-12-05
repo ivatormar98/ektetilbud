@@ -127,7 +127,7 @@ def test_broken_feed_does_not_stop_others():
 
 def test_back_after_month_out_of_stock():
     db, ean, start = p.connect(":memory:"), "7000000000017", dt.date(2026, 9, 1)
-    db.execute("INSERT INTO product VALUES(?,?,?,?,?)", (ean, "X", "", "TV", ""))
+    db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,?,?,?,?)", (ean, "X", "", "TV", ""))
     for i in range(61):  # 20 days in stock at 1000, 40 days sold out, back today at 800
         db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,?)", (ean, "s", (start + dt.timedelta(days=i)).isoformat(),
                    800 if i == 60 else 1000, None, "https://s/x", int(i < 20 or i == 60)))
@@ -182,11 +182,11 @@ def test_telegram_posts():
 def test_prisvakt_reads_schema_org():
     import prisvakt as v
     page = """<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},
-      {"@type":"Product","name":"Sonos Beam","brand":{"@type":"Brand","name":"Sonos"},"gtin13":"8717755777980",
+      {"@type":"Product","name":"Sonos Beam","brand":{"@type":"Brand","name":"Sonos"},"gtin13":"8717755777980","mpn":"BEAM2G-B",
        "offers":{"@type":"Offer","price":"4 990,00","priceCurrency":"NOK","availability":"https://schema.org/InStock",
                  "priceSpecification":[{"@type":"UnitPriceSpecification","priceType":"https://schema.org/StrikethroughPrice","price":5990}]}}]}</script>"""
     p = v.product_from_html(page)
-    assert p == {"name": "Sonos Beam", "brand": "Sonos", "ean": "8717755777980", "price": "4990.00", "old": "5990", "stock": True}, p
+    assert p == {"name": "Sonos Beam", "brand": "Sonos", "ean": "8717755777980", "mpn": "BEAM2G-B", "price": "4990.00", "old": "5990", "stock": True}, p
     sek = page.replace('"NOK"', '"SEK"')
     assert v.product_from_html(sek) is None  # only Norwegian prices
     agg = """<script type="application/ld+json">[{"@type":"Product","name":"Jakke","offers":{"@type":"AggregateOffer","lowPrice":837,
@@ -201,11 +201,12 @@ def test_prisvakt_reads_schema_org():
     assert q["price"] == "249" and q["name"] == "Club Tee" and q["ean"] == "" and q["brand"] == "Nike", q  # in-stock size, group name, keyed by URL
     cheap = sizes.replace('"price":199,"availability":"OutOfStock"', '"price":199,"availability":"InStock"')
     assert v.product_from_html(cheap)["price"] == "199"  # cheapest size in stock, so the daily series doesn't jump between sizes
+    assert v.product_from_html(cheap)["ean"] == "" and v.product_from_html(cheap)["gtin"] == "1111111111116"  # that size's GTIN, for fotos_auto.py
     assert v.in_stock("https://schema.org/InStock") and v.in_stock("LimitedAvailability") and v.in_stock(None)
     assert not v.in_stock("https://schema.org/PreOrder") and not v.in_stock("BackOrder") and not v.in_stock("SoldOut")
     lyko = """<meta property="og:title" content="ghd Platinum+ Styler | Lyko.com"><script>window.__S={"p":{"name":"x","offers":{"priceCurrency":"NOK",
             "price":"2111.85","availability":"http://schema.org/InStock","priceSpecification":{"price":"3249","priceCurrency":"NOK"}}}}</script>"""
-    assert v.product_from_html(lyko) == {"name": "ghd Platinum+ Styler", "brand": "", "ean": "", "price": "2111.85", "old": "3249", "stock": True}
+    assert v.product_from_html(lyko) == {"name": "ghd Platinum+ Styler", "brand": "", "ean": "", "mpn": "", "price": "2111.85", "old": "3249", "stock": True}
     assert v.product_from_html(lyko.replace('"NOK",\n', '"SEK",\n')) is None  # embedded offers in another currency are ignored
     assert v.amount("1.290,00") == "1290.00" and v.amount("1 290,-") == "1290" and v.amount(None) is None
     assert v.shop_of("https://www.clasohlson.com/no/x") == "clasohlson" and v.shop_of("https://lyko.com/no/a/b") == "lyko"
@@ -279,7 +280,7 @@ def test_forpris_deals():
     db = p.connect(":memory:")
     three = ["/img/1.webp", "/img/2.webp", "/img/3.webp"]
     def add(ean, store, day, price, old):
-        db.execute("INSERT OR REPLACE INTO product VALUES(?,?,'','TV','')", (ean, f"P{ean}"))
+        db.execute("INSERT OR REPLACE INTO product(ean, name, brand, cat, img) VALUES(?,?,'','TV','')", (ean, f"P{ean}"))
         db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,1)", (ean, store, day, price, old, f"https://www.{store}.no/{ean}"))
     add("1", "power", "2026-12-04", 9990, 14990); add("1", "power", "2026-12-05", 9990, 14990)  # two days of history, sale all along
     add("2", "lyko", "2026-12-05", 34, 49)            # Lyko's strikethrough isn't a førpris
@@ -289,6 +290,40 @@ def test_forpris_deals():
     r = p.score(db, photos=photos)
     assert [(d["name"], d["ref"], d["real"], d["forpris"], d["aff"]) for d in r["deals"]] == [("P1", 14990, 33, True, False)], r["deals"]
     assert p.score(db)["held"][0]["url"] == "https://www.power.no/1", "same deal without photos waits"
+
+
+def test_fotos_auto():
+    import fotos_auto as fa
+    from PIL import Image, ImageDraw
+    def pic(bg, mode="RGB"):
+        im = Image.new(mode, (200, 120), bg)
+        ImageDraw.Draw(im).rectangle((60, 30, 140, 90), fill=(20, 20, 20, 255) if mode == "RGBA" else (20, 20, 20))
+        return im
+    white, grey = pic((255, 255, 255)), pic((200, 200, 200))
+    assert fa.white_corners(white) and not fa.white_corners(grey)
+    assert fa.white_first([grey, white, grey]) == [white, grey, grey], "the cutout on white goes first"
+    assert fa.white_first([grey, grey, grey]) is None, "no white background: the deal keeps waiting"
+    import io
+    buf = io.BytesIO(); pic((0, 0, 0, 0), "RGBA").save(buf, "PNG")
+    assert fa.white_corners(fa.to_image(buf.getvalue())), "a transparent cutout counts as white"
+    gallery = {"Gallery": [{"Type": "ProductImage", "IsPrivate": "0", "Pic": "https://i/1.jpg"}, {"Type": "BrandLogo", "Pic": "https://i/logo.jpg"},
+                           {"Type": "ProductImage", "IsPrivate": "1", "Pic": "https://i/2.jpg"}, {"Type": "LifestyleImage", "Pic": "https://i/3.jpg"},
+                           {"Type": "ProductImage", "IsPrivate": "0", "Pic500x500": "https://i/4.jpg"}]}
+    assert fa.product_pics(gallery) == ["https://i/1.jpg", "https://i/4.jpg"], "only public product images"
+    row = {"name": "Samsung Odyssey G5 32\"", "brand": "Samsung", "ean": "8806095337265", "mpn": ""}
+    assert fa.same_product({"Brand": "Samsung", "BrandPartCode": "LS32CG554EUXEN"}, row)
+    assert not fa.same_product({"Brand": "LG", "BrandPartCode": "X"}, row), "a GTIN pointing to another brand is rejected"
+    assert not fa.same_product({"Brand": "Samsung", "BrandPartCode": "A1"}, dict(row, mpn="B2")), "maker's codes must match when both exist"
+    assert fa.query(row, "u")["GTIN"] == "8806095337265" and fa.query(dict(row, ean="", mpn="A1"), "u")["ProductCode"] == "A1"
+    assert fa.query({"name": "Jakke", "ean": "", "brand": "Stormberg", "mpn": ""}, "u") is None
+    assert fa.slug({"store": "XXL", "name": "Cup, sneaker – herre"}) == "xxl-cup-sneaker-herre"
+    db = p.connect(":memory:")  # fotos_pendientes.csv gets the real GTIN, never the synthetic 98... key
+    for ean, gtin in [("98123456789012", "7310000000001"), ("98123456789013", ""), ("8806095337265", "8806095337265")]:
+        db.execute("INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(?,?,'Samsung','TV','',?,'M1')", (ean, f"P{ean}", gtin))
+        db.execute("INSERT INTO offer VALUES(?,'power','2026-12-05',900,1290,?,1)", (ean, f"https://www.power.no/{ean}"))
+    held = {h["url"][-14:].lstrip("/"): (h["ean"], h["brand"], h["mpn"]) for h in p.score(db)["held"]}
+    assert held == {"98123456789012": ("7310000000001", "Samsung", "M1"), "98123456789013": ("", "Samsung", "M1"),
+                    "8806095337265": ("8806095337265", "Samsung", "M1")}, held
 
 
 if __name__ == "__main__":
@@ -309,4 +344,5 @@ if __name__ == "__main__":
     test_fresh_until()
     test_descubrir_plan()
     test_forpris_deals()
+    test_fotos_auto()
     print("ok")

@@ -23,7 +23,8 @@ FIELDS = {
     "xml": {"ean": "Ean", "name": "Name", "brand": "Brand", "cat": "Category", "img": "ImageUrl", "price": "Price",
             "old": "OriginalPrice", "url": "TrackingUrl", "stock": "Instock", "currency": "Currency"},
     "csv": {"ean": "ean", "name": "product_name", "brand": "brand_name", "cat": "merchant_category", "img": "merchant_image_url",
-            "price": "search_price", "old": "product_price_old", "url": "aw_deep_link", "stock": "in_stock", "currency": "currency"},
+            "price": "search_price", "old": "product_price_old", "url": "aw_deep_link", "stock": "in_stock", "currency": "currency",
+            "gtin": "product_GTIN", "mpn": "mpn"},
 }
 
 # Store category / product name (Norwegian) -> our category. First match wins.
@@ -70,9 +71,11 @@ def clean(raw):
         return None
     old = num(raw.get("old"))
     img = (raw.get("img") or "").strip()
+    gtin = re.sub(r"\D", "", raw.get("gtin") or "")
     return {"ean": ean.zfill(13), "name": name, "brand": (raw.get("brand") or "").strip()[:80], "cat": (raw.get("cat") or "").strip()[:120],
             "img": img if img.startswith("https://") else "", "price": price, "old": old if old and old > price else None, "url": url,
-            "stock": str(raw.get("stock", "")).strip().lower() in {"yes", "1", "true", "in stock", "instock", "ja"}}
+            "stock": str(raw.get("stock", "")).strip().lower() in {"yes", "1", "true", "in stock", "instock", "ja"},
+            "gtin": gtin if 8 <= len(gtin) <= 14 else "", "mpn": (raw.get("mpn") or "").strip()[:60]}
 
 
 def read_feed(path):
@@ -96,6 +99,10 @@ def connect(path):
       CREATE TABLE IF NOT EXISTS offer(ean TEXT, store TEXT, day TEXT, price REAL, old REAL, url TEXT, stock INT,
                                        PRIMARY KEY(ean, store, day));
       CREATE TABLE IF NOT EXISTS loaded(day TEXT, store TEXT, PRIMARY KEY(day, store));""")
+    cols = {c[1] for c in db.execute("PRAGMA table_info(product)")}
+    for c in ("gtin", "mpn"):  # added 2026-12-05 for fotos_auto.py: real GTIN (also of a size variant) and maker's code
+        if c not in cols:
+            db.execute(f"ALTER TABLE product ADD COLUMN {c} TEXT DEFAULT ''")
     return db
 
 
@@ -116,8 +123,10 @@ def ingest(db, feeds):
                     if not r:
                         skipped += 1
                         continue
-                    db.execute("""INSERT INTO product VALUES(:ean,:name,:brand,:cat,:img) ON CONFLICT(ean) DO UPDATE SET
-                                  name=excluded.name, brand=excluded.brand, cat=excluded.cat, img=COALESCE(NULLIF(excluded.img,''), img)""", r)
+                    db.execute("""INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(:ean,:name,:brand,:cat,:img,:gtin,:mpn)
+                                  ON CONFLICT(ean) DO UPDATE SET name=excluded.name, brand=excluded.brand, cat=excluded.cat,
+                                  img=COALESCE(NULLIF(excluded.img,''), img), gtin=COALESCE(NULLIF(excluded.gtin,''), gtin),
+                                  mpn=COALESCE(NULLIF(excluded.mpn,''), mpn)""", r)
                     db.execute("INSERT OR REPLACE INTO offer VALUES(:ean,:store,:day,:price,:old,:url,:stock)",
                                {**r, "store": store, "day": day_dir.name})
                     rows += 1
@@ -163,9 +172,9 @@ def score(db, day=None, photos=None):
                                       GROUP BY ean, day ORDER BY day""", (shift(day, -90), day)):
         hist.setdefault(ean, []).append((d, best))
     today = {}
-    for row in db.execute("""SELECT o.ean, o.store, o.price, o.old, o.url, p.name, p.brand, p.cat, p.img
+    for row in db.execute("""SELECT o.ean, o.store, o.price, o.old, o.url, p.name, p.brand, p.cat, p.img, p.gtin, p.mpn
                              FROM offer o JOIN product p USING(ean) WHERE o.day=? AND o.stock=1 ORDER BY o.price""", (day,)):
-        today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img"], row)))
+        today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img", "gtin", "mpn"], row)))
 
     deals, fakes, held, no_history = [], [], [], 0
     for ean, offers in today.items():
@@ -191,7 +200,8 @@ def score(db, day=None, photos=None):
         real = round((ref - best["price"]) / ref * 100)
         imgs = (photos or {}).get(best["url"], [])
         if len(imgs) < MIN_PHOTOS:
-            held.append({"url": best["url"], "name": best["name"], "store": shop(best["store"]), "real": real})
+            held.append({"url": best["url"], "name": best["name"], "store": shop(best["store"]), "real": real, "brand": best["brand"],
+                         "ean": best["gtin"] or ("" if ean.startswith("98") else ean), "mpn": best["mpn"]})  # 98...: synthetic key, not a GTIN
             continue
         deals.append({"name": best["name"], "brand": best["brand"], "cat": categorize(best["cat"], best["name"]), "img": imgs[0], "imgs": imgs,
                       "price": best["price"], "store": shop(best["store"]), "url": best["url"], "real": real, "ref": round(ref),
@@ -401,7 +411,7 @@ def main():
     hand = {d["url"] for d in picked}  # a product that is also a hand-picked deal shows up once, as the hand-picked one
     data["deals"], data["held"] = [d for d in data["deals"] if d["url"] not in hand], [d for d in data["held"] if d["url"] not in hand]
     with open(HERE / "fotos_pendientes.csv", "w", encoding="utf-8", newline="") as f:  # deals that wait for photos: what to look for next
-        w = csv.DictWriter(f, fieldnames=["url", "name", "store", "real"], lineterminator="\n")
+        w = csv.DictWriter(f, fieldnames=["url", "name", "store", "real", "ean", "brand", "mpn"], lineterminator="\n")
         w.writeheader()
         w.writerows(data["held"])
     data["deals"] = sorted(picked + data["deals"], key=lambda x: -x["t"])

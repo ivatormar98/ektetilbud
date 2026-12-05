@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python test_pipeline.py
+      - run: pip install --quiet pillow && python test_pipeline.py   # Pillow: tests, fotos_auto.py and fotos.py
       - name: Last ned kataloger
         run: python descargar_feeds.py
         env:   # add one line per store in fuentes.json
@@ -47,14 +47,21 @@ jobs:
         run: python seguimiento.py
         timeout-minutes: 10
         continue-on-error: true
-      - run: pip install --quiet pillow && python fotos.py   # shrink carousel photos in the published copy
+      - name: Fotos automáticas de Open Icecat para los chollos que esperan (fotos_pendientes.csv)
+        run: python fotos_auto.py
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          ICECAT_USER: ${{ secrets.ICECAT_USER }}
+      - run: python fotos.py   # shrink carousel photos in the published copy
       - run: python pipeline.py
       # shortcut: the price history lives in the repo as one SQLite file; move it to a database or release asset once it passes ~50 MB.
       - name: Lagre prishistorikk
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add precios.db seguimiento.csv precios_vistos.csv prisvakt.csv fotos_pendientes.csv
+          git add precios.db seguimiento.csv precios_vistos.csv prisvakt.csv fotos_pendientes.csv fotos_auto.csv
+          git add fotos_icecat.csv salida/img/auto 2>/dev/null || true   # only exist once fotos_auto.py has run with ICECAT_USER
           git diff --cached --quiet || git commit -m "Priser $(date -u +%F)"
           git pull --rebase --autostash origin main   # someone may have pushed (e.g. chollos.csv); autostash: fotos.py edits the published copy
           git push
