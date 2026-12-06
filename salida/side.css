@@ -83,3 +83,12 @@ nav .links{margin-left:auto}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .deal-img{display:block;width:100%;max-width:560px;height:auto;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:16px;padding:16px}
 .deal .ad{font-size:12px;color:var(--mute);margin-top:-8px}
+.deal .facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:20px 0;padding:16px 20px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.deal .facts dt{color:var(--mute)}
+.deal .facts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.deal .hist{border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:240px}
+.deal .hist th,.deal .hist td{text-align:left;padding:6px 24px 6px 0;border-bottom:1px solid var(--line)}
+.deal .hist th{font-weight:500;color:var(--mute)}
+.deal .small{font-size:13px;color:var(--mute)}
+.deal .more{padding-left:20px}
+.deal .more li{margin:6px 0}

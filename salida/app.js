@@ -97,8 +97,11 @@ function card(d) {
   else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
   // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
   if (!d.expired && d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken sier −${d.claimed} %, vi regner −${d.real} %`));
-  const o = el("button", "go open", "Se prissjekk"); o.type = "button";
-  o.setAttribute("aria-label", `Se prissjekk: ${d.name}`); o.onclick = () => openDeal(d);
+  // a real link to /tilbud/<slug> so search engines find the deal pages; a plain click still opens the sheet
+  const o = el(D.demo ? "button" : "a", "go open", "Se prissjekk");
+  if (D.demo) o.type = "button"; else o.href = `/tilbud/${slug(d)}`;
+  o.setAttribute("aria-label", `Se prissjekk: ${d.name}`);
+  o.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); openDeal(d); };
   o.append(icon("chevron-right")); b.append(o);
   c.append(m, b); return c;
 }
@@ -276,7 +279,7 @@ function ratingBox(r) {
 
 function openDeal(d) {
   const info = el("div", "f-info");
-  const h = el("h1", null, d.name); h.id = "f-name";
+  const h = el("h2", null, d.name); h.id = "f-name";
   const head = el("div"); head.append(h, el("p", "f-meta", `${d.cat} · ${d.editor ? `Hos ${d.store}` : `Billigst hos ${d.store}`}`));
   const pr = el("div", "f-price"); pr.append(el("span", "price", kr(d.price)), el("span", "was", refText(d)), el("span", "tag inline", `−${d.real} %`));
   const low = d.editor ? d.low : Math.min(...d.hist.slice(-31));

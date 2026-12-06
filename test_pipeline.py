@@ -362,12 +362,19 @@ def test_site_files_pages_sitemap_feed():
     live = {"name": "Kaffe </script> Æble", "store": "Power", "cat": "Kjøkken", "price": 900, "ref": 1000, "real": 10, "url": "https://power.no/x",
             "img": "/img/k/1.webp", "imgs": ["/img/k/1.webp"], "editor": True, "aff": False, "until": "2026-12-10", "checked": "2026-12-05", "planned": "2026-12-10"}
     gone = dict(live, name="Gammel", expired=True)
-    (root / "tilbud").mkdir(); (root / "tilbud" / "borte.html").write_text("x")
-    p.site_files({"day": "2026-12-05", "deals": [live, gone]}, root)
+    live["series"] = [["2026-11-01", 1000], ["2026-11-02", 1000], ["2026-12-01", 900]]
+    other = dict(live, name="Annen", cat="Lyd", series=[])
+    (root / "tilbud").mkdir(); (root / "tilbud" / "borte.html").write_text("<h1>Borte &amp; vekk</h1>", encoding="utf-8")
+    p.site_files({"day": "2026-12-05", "deals": [live, gone, other]}, root)
     assert p.slug(live) == "kaffe-script-aeble-power"
-    assert not (root / "tilbud" / "borte.html").exists()  # pages of deals that left are removed
+    left = (root / "tilbud" / "borte.html").read_text(encoding="utf-8")  # a deal that left: no 404, a noindex "over" page
+    assert "noindex" in left and "<h1>Borte &amp; vekk</h1>" in left and "/tilbud/kaffe-script-aeble-power" in left
+    assert p.price_rows(live["series"]) == [("2026-12-01", 900), ("2026-11-01", 1000)]
     page = (root / "tilbud" / "kaffe-script-aeble-power.html").read_text(encoding="utf-8")
     assert "</script> Æ" not in page and '"price": 900' in page and "noindex" not in page
+    assert "Prishistorikk" in page and "01.12.2026" in page and '"priceValidUntil": "2026-12-10"' in page and "InStock" not in page
+    assert '<a href="/tilbud/annen-power">' in page and 'href="/tilbud/kaffe-script-aeble-power' not in page  # links others, not itself
+    assert "<lastmod>2026-12-05</lastmod>" in (root / "sitemap.xml").read_text()
     assert "noindex" in (root / "tilbud" / "gammel-power.html").read_text(encoding="utf-8")
     assert "gammel" not in (root / "sitemap.xml").read_text() and "kaffe-script-aeble-power" in (root / "sitemap.xml").read_text()
     ET.fromstring((root / "feed.xml").read_text(encoding="utf-8"))  # valid XML

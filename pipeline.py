@@ -419,8 +419,15 @@ def ref_text(d):
     return ("Vanlig pris" if d.get("editor") else "Førpris" if d.get("forpris") else "Median 90 d.") + " " + kr(d["ref"])
 
 
-def deal_page(d, day):
-    """One static page per deal: something Google, AI answers and a Reddit link preview can read (the sheet lives behind a #hash)."""
+def price_rows(series, n=10):
+    """The last n price changes, newest first: [(day, price)] from the deal's daily series."""
+    rows = [(day, price) for i, (day, price) in enumerate(series) if i == 0 or round(price) != round(series[i - 1][1])]
+    return rows[::-1][:n]
+
+
+def deal_page(d, day, others=()):
+    """One static page per deal: something Google, AI answers and a Reddit link preview can read (the sheet lives behind a #hash).
+    others: live deals to link to (same category first), so no deal page is a dead end."""
     e, url, img = html.escape, f"{SITE}/tilbud/{slug(d)}", d.get("img") or ""
     img = SITE + img if img.startswith("/") else img
     ad = d.get("aff") if d.get("editor") else d.get("aff") is not False
@@ -435,12 +442,30 @@ def deal_page(d, day):
     if d.get("brand"):
         ld["brand"] = {"@type": "Brand", "name": d["brand"]}
     if not d.get("expired"):
-        ld["offers"] = {"@type": "Offer", "price": round(d["price"]), "priceCurrency": "NOK", "availability": "https://schema.org/InStock",
-                        "url": d["url"], "seller": {"@type": "Organization", "name": d["store"]}}
+        ld["offers"] = {"@type": "Offer", "price": round(d["price"]), "priceCurrency": "NOK", "url": d["url"], "seller": {"@type": "Organization", "name": d["store"]}}
+        if d.get("until"):
+            ld["offers"]["priceValidUntil"] = d["until"]
+        if not d.get("editor"):  # prisvakt deals come from in-stock offers only; hand-picked ones at Elkjøp/NetOnNet can't be checked
+            ld["offers"]["availability"] = "https://schema.org/InStock"
     ld = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
     go = "" if d.get("expired") else (f'<p><a class="btn" href="{e(d["url"])}" rel="{"sponsored noopener" if ad else "noopener"}">Gå til {e(d["store"])}</a></p>'
                                       + ('<p class="ad">Reklamelenke</p>' if ad else ""))
     note = f'<p><b>Redaksjonen:</b> {e(d["note"])}</p>' if d.get("note") and not d.get("expired") and d.get("planned", "9") >= day else ""
+    low = d.get("low") if d.get("editor") else min((d.get("hist") or [d["price"]])[-31:])
+    facts = [("Pris nå" if not d.get("expired") else "Pris da", kr(d["price"])), (ref_text(d).rsplit(" ", 2)[0], kr(d["ref"]))]
+    if low:
+        facts.append(("Laveste pris 30 dager", kr(low)))
+    score = (d.get("rating") or {}).get("score")
+    if score is not None:
+        facts.append(("Ektetilbud-score", f"{score:.1f}".replace(".", ",") + "/10"))
+    facts = '<dl class="facts">' + "".join(f"<dt>{e(k)}</dt><dd>{v}</dd>" for k, v in facts) + "</dl>"
+    rows = price_rows(d.get("series") or [])
+    hist = (f'<h2>Prishistorikk hos {e(d["store"])}</h2><table class="hist"><thead><tr><th scope="col">Dato</th><th scope="col">Pris</th></tr></thead><tbody>'
+            + "".join(f"<tr><td>{dt.date.fromisoformat(dd).strftime('%d.%m.%Y')}</td><td>{kr(pp)}</td></tr>" for dd, pp in rows)
+            + '</tbody></table><p class="small">Prisendringer vi har sett selv, nyeste først.</p>') if len(rows) > 1 else ""
+    more = sorted((o for o in others if slug(o) != slug(d)), key=lambda o: o["cat"] != d["cat"])[:3]
+    more = ('<h2>Flere ekte tilbud</h2><ul class="more">' + "".join(f'<li><a href="/tilbud/{slug(o)}">{e(o["name"])}</a> – {kr(o["price"])} hos {e(o["store"])} (−{o["real"]} %)</li>' for o in more)
+            + "</ul>") if more else ""
     return f"""<!doctype html>
 <html lang="nb">
 <head>
@@ -486,10 +511,63 @@ def deal_page(d, day):
 <main class="wrap">
 <article class="deal">
   {f'<img class="deal-img" src="{e(d["img"])}" alt="{e(d["name"])}" width="560" height="420">' if d.get("img") else ""}
+  {facts}
   {note}
   <p>{"Valgt for hånd og sjekket hver dag" if d.get("editor") else "Funnet i de daglige prisene"}: minst 10 % under {"vanlig pris" if d.get("editor") else "førprisen" if d.get("forpris") else "medianen de siste 90 dagene"}, og ikke dyrere enn den laveste prisen de siste 30 dagene. <a href="/om">Slik regner vi</a>.</p>
   {go}
-  <p><a href="/#{slug(d)}">Se prisgrafen og flere ekte tilbud</a></p>
+  {hist}
+  <p><a href="/#{slug(d)}">Se prisgrafen på forsiden</a></p>
+  {more}
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Ektetilbud viser bare tilbud som faktisk er billigere enn vanlig.</p>
+    <nav aria-label="Bunnmeny"><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def gone_page(name, live):
+    """What /tilbud/<slug> shows once the deal has left the site: name is the old page's <h1>, already escaped."""
+    e = html.escape
+    more = "".join(f'<li><a href="/tilbud/{slug(o)}">{e(o["name"])}</a> – {kr(o["price"])} hos {e(o["store"])} (−{o["real"]} %)</li>' for o in live[:5])
+    return f"""<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/tema.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ivatormar.goatcounter.com; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{name} – tilbudet er over | Ektetilbud</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
+<script data-goatcounter="https://ivatormar.goatcounter.com/count" async src="/count.js"></script>
+<link rel="stylesheet" href="/side.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Hovedmeny">
+      <a class="logo" href="/"><span class="mini" aria-hidden="true"></span>Ektetilbud</a>
+      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
+    </nav>
+    <div class="intro">
+      <p class="kicker">Tilbudet er over</p>
+      <h1>{name}</h1>
+      <p class="lead">Dette tilbudet er ikke lenger på Ektetilbud. Prisen har gått opp, varen er utsolgt eller kampanjen er slutt.</p>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<article class="deal">
+  {f'<h2>Ekte tilbud nå</h2><ul class="more">{more}</ul>' if more else ""}
+  <p><a class="btn" href="/#tilbud">Se dagens tilbud</a></p>
 </article>
 </main>
 <footer>
@@ -504,18 +582,21 @@ def deal_page(d, day):
 
 
 def site_files(data, root):
-    """salida/tilbud/<slug>.html for every deal on the page, sitemap.xml (live deals only) and feed.xml (RSS of live deals)."""
+    """salida/tilbud/<slug>.html for every deal on the page (pages of deals that left become gone_page), sitemap.xml (live deals only) and feed.xml (RSS of live deals)."""
     root, day = Path(root), data["day"]
     pages = root / "tilbud"
     pages.mkdir(exist_ok=True)
-    for old in pages.glob("*.html"):  # a deal that left the page takes its page with it
-        old.unlink()
     live = [d for d in data["deals"] if not d.get("expired")]
+    current = {f"{slug(d)}.html" for d in data["deals"]}
+    for old in pages.glob("*.html"):  # a deal that left the page: shared links land on a short "over" page instead of a 404
+        if old.name not in current:
+            name = re.search(r"<h1>(.*?)</h1>", old.read_text(encoding="utf-8"), re.S)
+            old.write_text(gone_page(name.group(1) if name else "Tilbudet", live), encoding="utf-8")
     for d in data["deals"]:
-        (pages / f"{slug(d)}.html").write_text(deal_page(d, day), encoding="utf-8")
-    urls = [SITE + p for p in PAGES] + [f"{SITE}/tilbud/{slug(d)}" for d in live]
+        (pages / f"{slug(d)}.html").write_text(deal_page(d, day, live), encoding="utf-8")
+    urls = [(SITE + p, day if p == "/" else None) for p in PAGES] + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in live]
     (root / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                      + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+                                      + "".join(f"  <url><loc>{u}</loc>{f'<lastmod>{m}</lastmod>' if m else ''}</url>\n" for u, m in urls) + "</urlset>\n", encoding="utf-8")
     e, now = html.escape, dt.datetime.combine(dt.date.fromisoformat(day), dt.time(6)).strftime("%a, %d %b %Y %H:%M:%S +0000")
     items = "".join(f"""  <item><title>{e(f"{d['name']} – {kr(d['price'])} hos {d['store']} (−{d['real']} %)")}</title><link>{SITE}/tilbud/{slug(d)}</link>
     <guid isPermaLink="false">{slug(d)}-{round(d['price'])}</guid><description>{e(f"{ref_text(d)}. Nå {d['real']} % billigere.")}</description><pubDate>{now}</pubDate></item>\n""" for d in live)

@@ -6,17 +6,17 @@
 <meta name="color-scheme" content="light dark">
 <script src="/tema.js"></script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ivatormar.goatcounter.com; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Ektetilbud – bare tilbud som faktisk er billigere</title>
+<title>Ekte tilbud i dag – sjekket mot prishistorikken | Ektetilbud</title>
 <meta name="description" content="Vi sjekker prisene i norske nettbutikker hver dag og viser bare tilbud som faktisk er billigere enn vanlig. Falske rabatter avslører vi.">
 <link rel="canonical" href="https://ektetilbud.no/">
 <link rel="alternate" type="application/rss+xml" title="Ektetilbud – ekte tilbud hver dag" href="/feed.xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Ektetilbud","url":"https://ektetilbud.no/","inLanguage":"nb","description":"Bare tilbud som faktisk er billigere. Vi sjekker prisene i norske nettbutikker hver dag og avslører falske rabatter."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://ektetilbud.no/#site","name":"Ektetilbud","url":"https://ektetilbud.no/","inLanguage":"nb","publisher":{"@id":"https://ektetilbud.no/#org"},"description":"Bare tilbud som faktisk er billigere. Vi sjekker prisene i norske nettbutikker hver dag og avslører falske rabatter."},{"@type":"Organization","@id":"https://ektetilbud.no/#org","name":"Ektetilbud","url":"https://ektetilbud.no/","logo":"https://ektetilbud.no/apple-touch-icon.png","email":"kontakt@ektetilbud.no"}]}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ektetilbud">
 <meta property="og:locale" content="nb_NO">
-<meta property="og:title" content="Ektetilbud – bare tilbud som faktisk er billigere">
+<meta property="og:title" content="Ekte tilbud i dag – sjekket mot prishistorikken">
 <meta property="og:description" content="Vi sjekker prisene i norske nettbutikker hver dag og viser bare tilbud som faktisk er billigere enn vanlig. Falske rabatter avslører vi.">
 <meta property="og:url" content="https://ektetilbud.no/">
 <meta property="og:image" content="https://ektetilbud.no/og.png">
@@ -246,7 +246,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .gal-thumbs button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* right column */
-.ficha h1{font:800 28px/1.06 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.005em;text-transform:none;max-width:none;margin:0}
+.ficha #f-name{font:800 28px/1.06 "Sofia Sans Condensed","Sofia Sans",system-ui,sans-serif;letter-spacing:.005em;text-transform:none;max-width:none;margin:0}
 .f-meta{margin:6px 0 0;color:var(--mute);font-size:13px}
 .f-price{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .f-price .price{font-size:34px}
@@ -313,7 +313,7 @@ a.go.primary:hover{background:var(--tag-h);color:var(--tag-ink)}
   .f-info{padding:0 4px 4px}
   .gal-stage,.gal>.media.big{aspect-ratio:4/3}
   .ficha .x{top:20px;right:20px}
-  .ficha h1{font-size:23px}
+  .ficha #f-name{font-size:23px}
 }
 /* theme: follows the system unless /tema.js pinned light or dark in <meta name="color-scheme"> */
 :root{color-scheme:light dark}
