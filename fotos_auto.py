@@ -83,8 +83,8 @@ def thomson(row):
 
 
 # Official brand sites accepted as a photo source (CLAUDE.md, photo rule). Turned down on 6-12-2026: Logitech (no URL by part number),
-# Reolink (1 photo in the HTML, the gallery comes from /wp-json/, which its robots.txt disallows), Soundcore (Nordic shop lacks the
-# model and has no GTIN), Kari Traa (1 photo per product), Xiaomi and New Balance (403 to bots), Ulvang (site redirects to xxl.no),
+# Reolink (1 photo in the HTML, the gallery comes from /wp-json/, which its robots.txt disallows), Soundcore (eu.soundcore.com has
+# the model, but Anker's terms forbid scraping and commercial reuse without written consent), Kari Traa (1 photo per product), Xiaomi and New Balance (403 to bots), Ulvang (site redirects to xxl.no),
 # Gore Wear (redirects to gore-tex.com), Amadeus (no brand site). Stormberg, Tenson, Björn Borg: waiting for their reply by email.
 BRAND_SOURCES = {"samsung": samsung, "garmin": garmin, "thomson": thomson}
 
