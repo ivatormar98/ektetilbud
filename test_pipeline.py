@@ -1,5 +1,5 @@
 """Self-check for pipeline.py: python test_pipeline.py  (no test framework needed)"""
-import csv, datetime as dt, tempfile, xml.etree.ElementTree as ET
+import csv, datetime as dt, json, tempfile, xml.etree.ElementTree as ET
 from pathlib import Path
 import pipeline as p
 
@@ -342,6 +342,19 @@ def test_fotos_auto():
     assert fa.samsung.__name__ in str(fa.BRAND_SOURCES) and fa.model_code(frame, r"\b[A-Z]{2}-?(?=[A-Z0-9]*\d)[A-Z0-9]{6,}(?:/[A-Z]{2})?\b") == "TQ55LS03HAUXXC"
     assert fa.garmin({"name": "Garmin Venu 3", "mpn": "010-02784-01"})[0][0] == "https://res.garmin.com/nb_NO/products/010-02784-01/v/cf-lg.jpg"
     assert fa.garmin({"name": "Garmin Venu 3", "mpn": ""}) == ([], "sin referencia de Garmin"), "no part number, no guess"
+    shop = {"products": [{"variants": [{"sku": "55QG7C14"}, {"sku": "65QG7C14"}], "images": [
+        {"position": 3, "src": "https://cdn.shopify.com/s/files/65QG7C14_04.jpg?v=1"}, {"position": 2, "src": "https://cdn.shopify.com/s/files/55QG7C14_02.jpg?v=1"},
+        {"position": 1, "src": "https://cdn.shopify.com/s/files/65QG7C14_01_seal.jpg?v=1"}, {"position": 4, "src": "https://cdn.shopify.com/s/files/dolby_atmos_15.jpg?v=1"}]}]}
+    get, fa.get = fa.get, lambda url: json.dumps(shop).encode()
+    try:
+        thomson = {"name": 'Thomson 65" 4K QLED Pro Google TV 65QG7C14', "mpn": ""}
+        pics, note = fa.thomson(thomson)  # model code from the name; only that model's photos, in the shop's order, no shared banners
+        assert [p.rsplit("/", 1)[1] for p in pics] == ["65QG7C14_01_seal.jpg?v=1", "65QG7C14_04.jpg?v=1"] and note == "thomson.tv 65QG7C14"
+        assert fa.thomson(dict(thomson, name="Thomson 75QG7C14"))[0] == [], "a model the shop does not list gives no photos"
+        assert fa.thomson({"name": "Thomson TV", "mpn": ""}) == ([], "sin referencia de Thomson")
+    finally:
+        fa.get = get
+    assert fa.BRAND_SOURCES["thomson"] is fa.thomson
     fa.icecat, real = (lambda row, user: (["a", "b"], "Open Icecat 1", "solo 2 fotos de producto en Icecat")), fa.icecat
     try:  # Icecat short of photos + brand without a code: the reason names both, and nothing is downloaded
         assert fa.find({"name": "Garmin Venu 3", "brand": "Garmin", "mpn": "", "store": "Power"}, "u", "2026-12-05") == (

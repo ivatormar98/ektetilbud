@@ -2,7 +2,7 @@
 Por cada chollo pregunta a Icecat por su GTIN (o por marca + referencia), comprueba que la marca coincide, se queda con las fotos
 de producto públicas y exige al menos 3, con la primera sobre fondo blanco. Las descarga a salida/img/auto/<slug>/n.webp
 (Icecat pide alojarlas uno mismo) y apunta la fila en fotos_auto.csv, de donde las toma pipeline.py.
-Si Icecat no da 3 fotos y la marca tiene web oficial con fotos por referencia (Samsung, Garmin: BRAND_SOURCES), las toma de ahí.
+Si Icecat no da 3 fotos y la marca tiene web oficial con fotos por referencia (Samsung, Garmin, Thomson: BRAND_SOURCES), las toma de ahí.
 Si no hay fotos, apunta el motivo en fotos_icecat.csv y no vuelve a preguntar por ese chollo hasta pasados RETRY_DAYS días.
 Necesita la variable ICECAT_USER (el usuario gratuito de Open Icecat, en GitHub Secrets); sin ella no hace nada.
 Uso: ICECAT_USER=... python fotos_auto.py"""
@@ -70,8 +70,23 @@ def garmin(row):
     return [f"https://res.garmin.com/nb_NO/products/{code}/v/{v}-lg.jpg" for v in ["cf", "pd-01", "pd-02", "pd-03", "rf", "lf", "pd-04"]], f"garmin.com {code}"
 
 
-# Official brand sites accepted as a photo source (CLAUDE.md, photo rule). Logitech is missing: its images have no URL by part number.
-BRAND_SOURCES = {"samsung": samsung, "garmin": garmin}
+def thomson(row):
+    """thomson.tv, the brand's own shop: the variant whose SKU is the model code (65QG7C14), and the photos named after that model."""
+    code = model_code(row, r"\b\d{2,3}Q[A-Z]\d[A-Z]\d{2}\b")
+    if not code:
+        return [], "sin referencia de Thomson"
+    products = json.loads(get("https://www.thomson.tv/products.json?limit=250")).get("products") or []
+    hit = next((p for p in products if any(norm(v.get("sku")) == norm(code) for v in p.get("variants") or [])), None)
+    pics = [i["src"] for i in sorted((hit or {}).get("images") or [], key=lambda i: i.get("position", 0))
+            if i.get("src", "").split("?")[0].rsplit("/", 1)[-1].upper().startswith(code)]
+    return pics, f"thomson.tv {code}"
+
+
+# Official brand sites accepted as a photo source (CLAUDE.md, photo rule). Turned down on 6-12-2026: Logitech (no URL by part number),
+# Reolink (1 photo in the HTML, the gallery comes from /wp-json/, which its robots.txt disallows), Soundcore (Nordic shop lacks the
+# model and has no GTIN), Kari Traa (1 photo per product), Xiaomi and New Balance (403 to bots), Ulvang (site redirects to xxl.no),
+# Gore Wear (redirects to gore-tex.com), Amadeus (no brand site). Stormberg, Tenson, Björn Borg: waiting for their reply by email.
+BRAND_SOURCES = {"samsung": samsung, "garmin": garmin, "thomson": thomson}
 
 
 def same_product(info, row):
