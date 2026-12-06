@@ -203,6 +203,8 @@ def main():
     found = asked = 0
     for row in read(PENDING):
         last = tried.get(row["url"])
+        if last and last["motivo"].startswith("sin GTIN") and query(row, user):
+            last = None  # it failed for lack of a code and prisvakt has found one since: ask now, not in 7 days
         if row["url"] in have or (last and (today - dt.date.fromisoformat(last["fecha"])).days < RETRY_DAYS):
             continue
         asked += 1
