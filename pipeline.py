@@ -402,7 +402,7 @@ def editor(path, today, log_path=None):
 
 
 SITE = "https://ektetilbud.no"
-PAGES = ["/", "/black-friday", "/om", "/personvern"]  # the hand-written pages, for the sitemap
+PAGES = ["/", "/januarsalg", "/black-friday", "/om", "/personvern"]  # the hand-written pages, for the sitemap
 
 
 def slug(d):
@@ -499,7 +499,7 @@ def deal_page(d, day, others=()):
   <div class="wrap">
     <nav aria-label="Hovedmeny">
       <a class="logo" href="/"><span class="mini" aria-hidden="true"></span>Ektetilbud</a>
-      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
+      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/januarsalg">Januarsalg</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
     </nav>
     <div class="intro">
       <p class="kicker">{e(d["cat"])}</p>
@@ -555,7 +555,7 @@ def gone_page(name, live):
   <div class="wrap">
     <nav aria-label="Hovedmeny">
       <a class="logo" href="/"><span class="mini" aria-hidden="true"></span>Ektetilbud</a>
-      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
+      <div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/januarsalg">Januarsalg</a><a href="/black-friday">Rabattguide</a><a href="/om">Om tjenesten</a></div>
     </nav>
     <div class="intro">
       <p class="kicker">Tilbudet er over</p>
