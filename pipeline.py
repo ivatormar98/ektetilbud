@@ -166,6 +166,16 @@ def presale_low(db, ean, store, day, need=PRESALE_DAYS):
     return low if days >= need and days else None  # a few days of history can't stand in for the legal 30-day low
 
 
+RECORD_SPAN = 30  # days of our own prices before "lowest we have seen" means something
+
+
+def record_since(series, price):
+    """First day of our price log if today's price is the lowest in all of it and the log spans RECORD_SPAN days, else None."""
+    if not series or (dt.date.fromisoformat(series[-1][0]) - dt.date.fromisoformat(series[0][0])).days < RECORD_SPAN:
+        return None
+    return series[0][0] if price <= min(v for _, v in series) else None
+
+
 def temp(pct, save, stores):
     return round(pct * 3 + math.log2(1 + max(save, 0) / 10) * 9 + min(stores, 30))
 
@@ -217,6 +227,7 @@ def score(db, day=None, photos=None):
                       "hist": [v for _, v in past[-60:]] + [best["price"]], "t": temp(real, ref - best["price"], len(offers)),
                       "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM offer WHERE ean=? AND stock=1 AND day>? AND day<=?
                                                                  GROUP BY day ORDER BY day""", (ean, shift(day, -365), day))]})
+        deals[-1]["since"] = record_since(deals[-1]["series"], best["price"])
     deals.sort(key=lambda x: -x["t"])
     fakes.sort(key=lambda x: x["real"] - x["claimed"])
     stores = sorted({shop(o["store"]) for offers in today.values() for o in offers})
@@ -395,6 +406,7 @@ def editor(path, today, log_path=None):
                                 "planned": planned.isoformat(), "checked": checked.isoformat(),
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})
+                deals[-1]["since"] = record_since(deals[-1]["series"], e["price"])
             if e["fake"] and not expired:
                 fakes.append({"name": e["name"], "img": e["img"], "cat": e["cat"], "store": e["store"], "price": e["price"], "old": e["old"],
                               "claimed": e["claimed"], "low": e["presale"], "real": round((e["presale"] - e["price"]) / e["presale"] * 100), "url": e["url"]})
@@ -458,7 +470,13 @@ def deal_page(d, day, others=()):
     score = (d.get("rating") or {}).get("score")
     if score is not None:
         facts.append(("Ektetilbud-score", f"{score:.1f}".replace(".", ",") + "/10"))
+    if d.get("since") and not d.get("expired"):
+        facts.append(("Prisnivå", f"Laveste pris vi har sett siden {dt.date.fromisoformat(d['since']).strftime('%d.%m.%Y')}"))
     facts = '<dl class="facts">' + "".join(f"<dt>{e(k)}</dt><dd>{v}</dd>" for k, v in facts) + "</dl>"
+    others_at = sorted(d.get("stores") or [], key=lambda x: x[1])
+    stores = ('<h2>Pris i andre butikker</h2><table class="hist"><thead><tr><th scope="col">Butikk</th><th scope="col">Pris i dag</th></tr></thead><tbody>'
+              + "".join(f"<tr><td>{e(s)}</td><td>{kr(pp)}</td></tr>" for s, pp in others_at)
+              + '</tbody></table><p class="small">Samme vare (samme strekkode) i butikkene vi følger.</p>') if len(others_at) > 1 and not d.get("expired") else ""
     rows = price_rows(d.get("series") or [])
     hist = (f'<h2>Prishistorikk hos {e(d["store"])}</h2><table class="hist"><thead><tr><th scope="col">Dato</th><th scope="col">Pris</th></tr></thead><tbody>'
             + "".join(f"<tr><td>{dt.date.fromisoformat(dd).strftime('%d.%m.%Y')}</td><td>{kr(pp)}</td></tr>" for dd, pp in rows)
@@ -515,6 +533,7 @@ def deal_page(d, day, others=()):
   {note}
   <p>{"Valgt for hånd og sjekket hver dag" if d.get("editor") else "Funnet i de daglige prisene"}: minst 10 % under {"vanlig pris" if d.get("editor") else "førprisen" if d.get("forpris") else "medianen de siste 90 dagene"}, og ikke dyrere enn den laveste prisen de siste 30 dagene. <a href="/om">Slik regner vi</a>.</p>
   {go}
+  {stores}
   {hist}
   <p><a href="/#{slug(d)}">Se prisgrafen på forsiden</a></p>
   {more}

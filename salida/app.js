@@ -79,6 +79,8 @@ function spark(h) {
   svg.append(area, line, dot); return svg;
 }
 
+const sinceDate = d => new Date(d.since).toLocaleDateString("nb-NO", {day: "numeric", month: "short", year: "numeric"});
+
 function card(d) {
   const c = el("article", d.expired ? "card expired" : "card"), m = media(d.img, d.cat);
   // ended: one pill in the tag's place; the grey look alone would carry the state by colour only
@@ -93,8 +95,12 @@ function card(d) {
   else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
   // the deal rule guarantees today's price is the store's 30-day low, so say it as a check instead of repeating the price
   if (d.expired) {}  // the pill already says when it ended, and "lowest in 30 days" no longer holds
-  else if (d.editor) { const p = el("div", "proof"); p.append(icon("check"), "Laveste pris på 30 dager"); b.append(p); }
-  else b.append(spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
+  else {
+    // "since": today's price is the lowest in our whole log (≥ 30 days of it), a stronger claim than the 30-day rule
+    const p = el("div", "proof"); p.append(icon("check"), d.since ? `Laveste pris siden ${sinceDate(d)}` : "Laveste pris på 30 dager");
+    if (d.editor) b.append(p);
+    else b.append(...(d.since ? [p] : []), spark(d.hist), el("div", "stores", d.stores.map(([s, p]) => `${s} ${kr(p)}`).join(" · ")));
+  }
   // red means "fake"; hand-picked deals carry no førpris proof, so their store claim stays neutral
   if (!d.expired && d.claimed != null && Math.abs(d.claimed - d.real) >= 5) b.append(el("div", d.editor ? "stores" : "warn", `Butikken sier −${d.claimed} %, vi regner −${d.real} %`));
   // a real link to /tilbud/<slug> so search engines find the deal pages; a plain click still opens the sheet
@@ -299,6 +305,7 @@ function openDeal(d) {
   if (note) { const n = el("p", "f-note"); n.append(el("b", null, "Redaksjonen: "), note); info.append(n); }
   if (d.rating) info.append(ratingBox(d.rating));
   const hs = priceChart(d, low);
+  if (d.since && !d.expired) { const p = el("p", "proof"); p.append(icon("check"), `Laveste pris vi har sett siden ${sinceDate(d)}`); hs.append(p); }
   if (!d.editor && d.stores.length > 1) {
     const st = el("dl", "f-stores"); d.stores.forEach(([s, p]) => st.append(el("dt", null, s), el("dd", null, kr(p)))); hs.append(st);
   }

@@ -395,6 +395,20 @@ def test_site_files_pages_sitemap_feed():
     assert "Gammel" not in (root / "feed.xml").read_text(encoding="utf-8")
 
 
+def test_record_since_and_store_table():
+    s = [["2026-10-01", 1200], ["2026-11-01", 999], ["2026-12-06", 999]]
+    assert p.record_since(s, 999) == "2026-10-01"
+    assert p.record_since(s, 1000) is None            # not the lowest we have seen
+    assert p.record_since(s[1:2] + s[2:], 999) == "2026-11-01"
+    assert p.record_since([["2026-12-01", 999], ["2026-12-06", 999]], 999) is None  # under 30 days of log says too little
+    d = {"name": "Kaffe", "store": "Power", "cat": "Kjøkken", "price": 999, "ref": 1299, "real": 23, "url": "https://power.no/x",
+         "hist": [1299, 999], "series": s, "since": "2026-10-01", "stores": [["XXL", 1090], ["Power", 999]]}
+    html_ = p.deal_page(d, "2026-12-06")
+    assert "Laveste pris vi har sett siden 01.10.2026" in html_ and "Pris i andre butikker" in html_
+    assert html_.index("<td>Power</td>") < html_.index("<td>XXL</td>")  # cheapest first
+    assert "Pris i andre butikker" not in p.deal_page(dict(d, stores=[["Power", 999]]), "2026-12-06")
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -415,4 +429,5 @@ if __name__ == "__main__":
     test_forpris_deals()
     test_fotos_auto()
     test_site_files_pages_sitemap_feed()
+    test_record_since_and_store_table()
     print("ok")
