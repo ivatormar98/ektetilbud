@@ -187,19 +187,19 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .ficha{max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line2);border-radius:24px;color:var(--ink);
   background:var(--card);
   box-shadow:0 24px 64px rgba(4,14,8,.28),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden auto;overscroll-behavior:contain;
-  opacity:0;transition-property:opacity,transform,display,overlay;transition-duration:.25s;transition-timing-function:var(--ease);transition-behavior:allow-discrete}
-.ficha[open]{opacity:1}
+  opacity:0;transition-property:opacity,transform,display,overlay;transition-duration:.12s;transition-timing-function:var(--ease);transition-behavior:allow-discrete}
+.ficha[open]{opacity:1;transition-duration:.18s}  /* closing (.12s) is quicker than opening */
 @starting-style{.ficha[open]{opacity:0}}
 @media (prefers-reduced-motion:no-preference){
-  .ficha{transform:translateY(16px) scale(.98)}
+  .ficha{transform:translateY(8px) scale(.99)}
   .ficha[open]{transform:none}
-  @starting-style{.ficha[open]{transform:translateY(16px) scale(.98)}}
+  @starting-style{.ficha[open]{transform:translateY(8px) scale(.99)}}
 }
 .ficha::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(5,16,9,0);
-  transition-property:background-color,display,overlay;transition-duration:.25s;transition-behavior:allow-discrete}
-.ficha[open]::backdrop{background:rgba(5,16,9,.55)}  /* no backdrop blur: animating a full-screen blur made opening a deal and its carousel stutter */
+  transition-property:background-color,display,overlay;transition-duration:.12s;transition-behavior:allow-discrete}
+.ficha[open]::backdrop{background:rgba(5,16,9,.55);transition-duration:.18s}  /* no backdrop blur: animating a full-screen blur made opening a deal and its carousel stutter */
 @starting-style{.ficha[open]::backdrop{background:rgba(5,16,9,0)}}
-@media (prefers-reduced-motion:reduce){.ficha,.ficha::backdrop{transition-duration:.1s}}
+@media (prefers-reduced-motion:reduce){.ficha,.ficha[open],.ficha::backdrop,.ficha[open]::backdrop{transition-duration:.1s}}
 .ficha{width:min(980px,calc(100% - 32px))}
 .ficha .x{position:absolute;top:24px;right:24px;z-index:3;width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);
   background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--ink);display:grid;place-items:center;cursor:pointer}
