@@ -417,10 +417,146 @@ SITE = "https://ektetilbud.no"
 PAGES = ["/", "/falske-tilbud", "/januarsalg", "/black-friday", "/om", "/personvern"]  # the hand-written pages, for the sitemap
 
 
+def slugify(text):
+    s = text.lower().replace("æ", "ae").replace("ø", "o").replace("å", "a")
+    return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", s)).strip("-")
+
+
 def slug(d):
     """Same slug as app.js: the deal page /tilbud/<slug> and the sheet's #<slug>."""
-    s = f"{d['name']}-{d['store']}".lower().replace("æ", "ae").replace("ø", "o").replace("å", "a")
-    return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", s)).strip("-")[:90]
+    return slugify(f"{d['name']}-{d['store']}")[:90]
+
+
+# The shops prisvakt reads: page slug -> (shown name, host in prisvakt.csv, how its crossed-out price works).
+# "forpris": checked on its own product pages to be the legal førpris (FORPRIS); "combo": Lyko's is the price without Combo Deal.
+STORE_PAGES = {"power": ("Power", "power.no", "forpris"), "xxl": ("XXL", "xxl.no", "forpris"), "kjell": ("Kjell & Company", "kjell.com", "forpris"),
+               "zalando": ("Zalando", "zalando.no", ""), "intersport": ("Intersport", "intersport.no", ""), "sport-1": ("Sport 1", "sport1.no", ""),
+               "jula": ("Jula", "jula.no", ""), "outnorth": ("Outnorth", "outnorth.com", ""), "lyko": ("Lyko", "lyko.com", "combo")}
+STORE_RULE = {
+    "forpris": "Den overstrøkne prisen på produktsidene er butikkens førpris: den laveste prisen de siste 30 dagene før salget, slik loven krever. "
+               "Vi bruker den direkte. En vare som er minst 10 % under førprisen, kan bli et ekte tilbud fra første dag, med mindre vi har sett en lavere pris før kampanjen.",
+    "combo": "Den overstrøkne prisen hos Lyko er ofte prisen uten «Combo Deal», ikke førprisen. Vi regner derfor bare ut fra prisene vi har sett selv.",
+    "": "Vi har ennå ikke sett nok nedsatte varer her til å vite sikkert hvordan butikken viser førprisen. Inntil da regner vi bare ut fra prisene vi har sett selv."}
+NAV = ('<div class="links"><a href="/#tilbud">Dagens tilbud</a><a href="/januarsalg">Januarsalg</a><a href="/falske-tilbud">Rabattguide</a>'
+       '<a href="/om">Om tjenesten</a></div>')
+FOOT = '<nav aria-label="Bunnmeny"><a href="/butikker">Butikker</a><a href="/falske-tilbud">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>'
+
+
+def side_page(path, title, desc, kicker, h1, lead, body, index=True):
+    """A plain generated page in the look of the hand-written ones (side.css); title, desc, kicker, h1 and lead are escaped here."""
+    e = html.escape
+    return f"""<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script src="/tema.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ivatormar.goatcounter.com; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{e(title)} – Ektetilbud</title>
+<meta name="description" content="{e(desc)}">
+<link rel="canonical" href="{SITE}{path}">
+{'' if index else '<meta name="robots" content="noindex">'}
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ektetilbud">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{SITE}{path}">
+<meta property="og:image" content="{SITE}/og.png">
+<link rel="stylesheet" href="/fonts.css">
+<script data-goatcounter="https://ivatormar.goatcounter.com/count" async src="/count.js"></script>
+<link rel="stylesheet" href="/side.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Hovedmeny">
+      <a class="logo" href="/"><span class="mini" aria-hidden="true"></span>Ektetilbud</a>
+      {NAV}
+    </nav>
+    <div class="intro">
+      <p class="kicker">{e(kicker)}</p>
+      <h1>{e(h1)}</h1>
+      <p class="lead">{e(lead)}</p>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<article class="deal">
+{body}
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Ektetilbud viser bare tilbud som faktisk er billigere enn vanlig.</p>
+    {FOOT}
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def followed(path):
+    """prisvakt.csv -> {store page slug: number of product URLs we read there}."""
+    out = {}
+    if Path(path).exists():
+        with open(path, encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                host = (urllib.parse.urlparse(r.get("url") or "").hostname or "").removeprefix("www.")
+                k = next((k for k, v in STORE_PAGES.items() if v[1] == host), None)
+                if k:
+                    out[k] = out.get(k, 0) + 1
+    return out
+
+
+def deal_li(o):
+    return f'<li><a href="/tilbud/{slug(o)}">{html.escape(o["name"])}</a> – {kr(o["price"])} hos {html.escape(o["store"])} (−{o["real"]} %)</li>'
+
+
+def store_page(key, deals, fakes, n):
+    """/butikk/<key>: how the shop shows discounts, its live deals and fake discounts. Indexed only when it has any, so no thin pages."""
+    e, (name, host, rule) = html.escape, STORE_PAGES[key]
+    body = f"<h2>Slik viser {e(name)} rabatter</h2>\n<p>{e(STORE_RULE[rule])}</p>\n"
+    body += f"<h2>Ekte tilbud hos {e(name)} nå</h2>\n" + (f'<ul class="more">{"".join(deal_li(o) for o in deals)}</ul>\n' if deals else
+             f'<p>Ingen akkurat nå. Prisene hos {e(name)} er ikke lavere enn vanlig på de varene vi følger. <a href="/#tilbud">Se alle dagens tilbud</a>.</p>\n')
+    if fakes:
+        body += (f'<h2>Rabatter som ikke er ekte hos {e(name)}</h2>\n<ul class="more">'
+                 + "".join(f"<li>{e(f['name'])}: butikken sier −{f['claimed']} % fra {kr(f['old'])}, men den laveste prisen de 30 dagene før salget var {kr(f['low'])}. "
+                           f"Ekte rabatt: {f['real']} %.</li>" for f in fakes)
+                 + '</ul>\n<p class="small">Tallene er prisene vi har registrert selv. <a href="/falske-tilbud">Slik avslører du falske tilbud</a>.</p>\n')
+    body += (f"<h2>Hva vi følger hos {e(name)}</h2>\n<p>Vi leser prisen på {n or 'noen'} utvalgte produkter på {e(host)} én gang om dagen, fra butikkens egne produktsider. "
+             f'Vi følger reglene i robots.txt og henter ikke bilder eller beskrivelser. <a href="/om">Slik regner vi</a> · <a href="/butikker">Alle butikker</a>.</p>')
+    lead = f"Vi sjekker prisene hos {name} hver dag og viser bare tilbud som faktisk er billigere enn vanlig."
+    return side_page(f"/butikk/{key}", f"{name} tilbud: ekte rabatter i dag", f"Ekte tilbud hos {name} i dag, sjekket mot prishistorikken og førprisen. "
+                     f"Slik viser {name} rabatter, og hvilke rabatter som ikke er ekte.", "Butikk", f"Tilbud hos {name}", lead, body, index=bool(deals or fakes))
+
+
+def stores_page(live, fakes, counts):
+    """/butikker: the shops we follow, with today's counts."""
+    e, rows = html.escape, []
+    for k, (name, host, rule) in STORE_PAGES.items():
+        nd, nf = sum(d["store"] == name for d in live), sum(f["store"] == name for f in fakes)
+        rows.append(f'<tr><td><a href="/butikk/{k}">{e(name)}</a></td><td>{nd}</td><td>{nf}</td><td>{"Førpris" if rule == "forpris" else "Egne priser"}</td></tr>')
+    body = ('<p>Dette er butikkene der vi leser prisene selv hver dag. «Førpris» betyr at vi har sjekket at den overstrøkne prisen er den lovpålagte førprisen; '
+            'ellers regner vi bare ut fra prisene vi har registrert.</p>\n<table class="hist"><thead><tr><th scope="col">Butikk</th><th scope="col">Ekte tilbud</th>'
+            '<th scope="col">Falske rabatter</th><th scope="col">Vi regner fra</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table>\n'
+            '<p class="small">Elkjøp, NetOnNet, Biltema og Komplett stenger ute automatiske besøk. Tilbud derfra sjekker vi for hånd.</p>')
+    return side_page("/butikker", "Butikkene vi sjekker", "Norske nettbutikker der Ektetilbud sjekker prisene hver dag: ekte tilbud og falske rabatter per butikk.",
+                     "Butikker", "Butikkene vi sjekker hver dag", "Hvor mange ekte tilbud og falske rabatter vi finner hos hver butikk i dag.", body)
+
+
+def rss(title, link, live, now):
+    e = html.escape
+    items = "".join(f"""  <item><title>{e(f"{d['name']} – {kr(d['price'])} hos {d['store']} (−{d['real']} %)")}</title><link>{SITE}/tilbud/{slug(d)}</link>
+    <guid isPermaLink="false">{slug(d)}-{round(d['price'])}</guid><description>{e(f"{ref_text(d)}. Nå {d['real']} % billigere.")}</description><pubDate>{now}</pubDate></item>\n""" for d in live)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>{e(title)}</title><link>{link}</link><description>Bare tilbud som faktisk er billigere</description><language>nb</language>
+{items}</channel></rss>
+"""
 
 
 def kr(n):
@@ -477,6 +613,8 @@ def deal_page(d, day, others=()):
     stores = ('<h2>Pris i andre butikker</h2><table class="hist"><thead><tr><th scope="col">Butikk</th><th scope="col">Pris i dag</th></tr></thead><tbody>'
               + "".join(f"<tr><td>{e(s)}</td><td>{kr(pp)}</td></tr>" for s, pp in others_at)
               + '</tbody></table><p class="small">Samme vare (samme strekkode) i butikkene vi følger.</p>') if len(others_at) > 1 and not d.get("expired") else ""
+    sk = next((k for k, v in STORE_PAGES.items() if v[0] == d["store"]), None)
+    shop_link = f' · <a href="/butikk/{sk}">Flere tilbud hos {e(d["store"])}</a>' if sk else ""
     rows = price_rows(d.get("series") or [])
     hist = (f'<h2>Prishistorikk hos {e(d["store"])}</h2><table class="hist"><thead><tr><th scope="col">Dato</th><th scope="col">Pris</th></tr></thead><tbody>'
             + "".join(f"<tr><td>{dt.date.fromisoformat(dd).strftime('%d.%m.%Y')}</td><td>{kr(pp)}</td></tr>" for dd, pp in rows)
@@ -535,14 +673,14 @@ def deal_page(d, day, others=()):
   {go}
   {stores}
   {hist}
-  <p><a href="/#{slug(d)}">Se prisgrafen på forsiden</a></p>
+  <p><a href="/#{slug(d)}">Se prisgrafen på forsiden</a>{shop_link}</p>
   {more}
 </article>
 </main>
 <footer>
   <div class="wrap">
     <p>Ektetilbud viser bare tilbud som faktisk er billigere enn vanlig.</p>
-    <nav aria-label="Bunnmeny"><a href="/falske-tilbud">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
+    <nav aria-label="Bunnmeny"><a href="/butikker">Butikker</a><a href="/falske-tilbud">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
   </div>
 </footer>
 </body>
@@ -592,7 +730,7 @@ def gone_page(name, live):
 <footer>
   <div class="wrap">
     <p>Ektetilbud viser bare tilbud som faktisk er billigere enn vanlig.</p>
-    <nav aria-label="Bunnmeny"><a href="/falske-tilbud">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
+    <nav aria-label="Bunnmeny"><a href="/butikker">Butikker</a><a href="/falske-tilbud">Rabattguide</a><a href="/om">Om tjenesten</a><a href="/personvern">Personvern</a></nav>
   </div>
 </footer>
 </body>
@@ -600,7 +738,7 @@ def gone_page(name, live):
 """
 
 
-def site_files(data, root, log=None):
+def site_files(data, root, log=None, prisvakt=None):
     """salida/tilbud/<slug>.html for every deal on the page, sitemap.xml (live deals only) and feed.xml (RSS of live deals).
     log: CSV (slug,name) of every deal page ever made, kept in git because CI starts with an empty salida/tilbud;
     deals that left get a gone_page there, so shared links don't end in a 404."""
@@ -623,16 +761,25 @@ def site_files(data, root, log=None):
             w.writerows(sorted(known.items()))
     for d in data["deals"]:
         (pages / f"{slug(d)}.html").write_text(deal_page(d, day, live), encoding="utf-8")
-    urls = [(SITE + p, day if p == "/" else None) for p in PAGES] + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in live]
+    fakes = data.get("fakes") or []
+    counts = followed(prisvakt or HERE / "prisvakt.csv")
+    (root / "butikk").mkdir(exist_ok=True)
+    indexed = []
+    for k, (name, _, _) in STORE_PAGES.items():
+        sd, sf = [d for d in live if d["store"] == name], [f for f in fakes if f["store"] == name]
+        (root / "butikk" / f"{k}.html").write_text(store_page(k, sd, sf, counts.get(k)), encoding="utf-8")
+        if sd or sf:
+            indexed.append(k)
+    (root / "butikker.html").write_text(stores_page(live, fakes, counts), encoding="utf-8")
+    urls = ([(SITE + p, day if p == "/" else None) for p in PAGES] + [(f"{SITE}/butikker", day)] + [(f"{SITE}/butikk/{k}", day) for k in indexed]
+            + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in live])
     (root / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                       + "".join(f"  <url><loc>{u}</loc>{f'<lastmod>{m}</lastmod>' if m else ''}</url>\n" for u, m in urls) + "</urlset>\n", encoding="utf-8")
-    e, now = html.escape, dt.datetime.combine(dt.date.fromisoformat(day), dt.time(6)).strftime("%a, %d %b %Y %H:%M:%S +0000")
-    items = "".join(f"""  <item><title>{e(f"{d['name']} – {kr(d['price'])} hos {d['store']} (−{d['real']} %)")}</title><link>{SITE}/tilbud/{slug(d)}</link>
-    <guid isPermaLink="false">{slug(d)}-{round(d['price'])}</guid><description>{e(f"{ref_text(d)}. Nå {d['real']} % billigere.")}</description><pubDate>{now}</pubDate></item>\n""" for d in live)
-    (root / "feed.xml").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><title>Ektetilbud</title><link>{SITE}/</link><description>Bare tilbud som faktisk er billigere</description><language>nb</language>
-{items}</channel></rss>
-""", encoding="utf-8")
+    now = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(6)).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    (root / "feed.xml").write_text(rss("Ektetilbud", f"{SITE}/", live, now), encoding="utf-8")
+    (root / "feed").mkdir(exist_ok=True)
+    for c in [c for _, c in CATS] + ["Annet"]:  # one feed per category, empty ones too, so a subscribed URL never 404s
+        (root / "feed" / f"{slugify(c)}.xml").write_text(rss(f"Ektetilbud – {c}", f"{SITE}/", [d for d in live if d["cat"] == c], now), encoding="utf-8")
 
 
 def build(data, out):
