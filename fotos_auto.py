@@ -49,25 +49,41 @@ def model_code(row, pattern):
     return ""
 
 
+# User's rule (6-12-2026): the brand's Norwegian site first; if it lacks the product, a European one of the same brand.
+SAMSUNG_SITES = ["no", "se", "dk", "fi", "uk", "de"]
+GARMIN_LOCALES = ["nb_NO", "en_GB"]
+
+
 def samsung(row):
-    """samsung.com/no's own gallery for the model code (e.g. TQ55LS03HAUXXC), the same images as on its product page."""
+    """samsung.com's own gallery for the model code (e.g. TQ55LS03HAUXXC): Norway's site, else the first European one that has it."""
     code = model_code(row, r"\b[A-Z]{2}-?(?=[A-Z0-9]*\d)[A-Z0-9]{6,}(?:/[A-Z]{2})?\b")
     if not code:
         return [], "sin referencia de Samsung"
-    url = ("https://searchapi.samsung.com/v6/front/b2c/product/model/list/hybris/bc?siteCode=no&saleSkuYN=N&onlyRequestSkuYN=Y&"
-           + urllib.parse.urlencode({"modelList": code}))
-    products = ((json.loads(get(url)).get("response") or {}).get("resultData") or {}).get("productList") or []
-    model = next((m for p in products for m in p.get("modelList") or [] if norm(m.get("modelCode")) == norm(code)), None)
-    pics = ["https:" + g if g.startswith("//") else g for g in (model or {}).get("galleryImage") or [] if g]
-    return pics, f"samsung.com/no {code}"
+    for site in SAMSUNG_SITES:
+        url = (f"https://searchapi.samsung.com/v6/front/b2c/product/model/list/hybris/bc?siteCode={site}&saleSkuYN=N&onlyRequestSkuYN=Y&"
+               + urllib.parse.urlencode({"modelList": code}))
+        products = ((json.loads(get(url)).get("response") or {}).get("resultData") or {}).get("productList") or []
+        model = next((m for p in products for m in p.get("modelList") or [] if norm(m.get("modelCode")) == norm(code)), None)
+        pics = ["https:" + g if g.startswith("//") else g for g in (model or {}).get("galleryImage") or [] if g]
+        if len(pics) >= MIN_PHOTOS:
+            break
+    return pics, f"samsung.com/{site} {code}"
 
 
 def garmin(row):
-    """garmin.com's product renders, by part number (010-02862-10): front, five views, right and left."""
+    """garmin.com's product renders, by part number (010-02862-10): front, five views, right and left. Norwegian set, else British."""
     code = model_code(row, r"\b010-\d{5}-\d{2}\b")
     if not code:
         return [], "sin referencia de Garmin"
-    return [f"https://res.garmin.com/nb_NO/products/{code}/v/{v}-lg.jpg" for v in ["cf", "pd-01", "pd-02", "pd-03", "rf", "lf", "pd-04"]], f"garmin.com {code}"
+    for loc in GARMIN_LOCALES:
+        try:
+            get(f"https://res.garmin.com/{loc}/products/{code}/v/cf-lg.jpg")
+            break
+        except urllib.error.HTTPError:
+            pass
+    else:
+        return [], f"garmin.com no tiene {code}"
+    return [f"https://res.garmin.com/{loc}/products/{code}/v/{v}-lg.jpg" for v in ["cf", "pd-01", "pd-02", "pd-03", "rf", "lf", "pd-04"]], f"garmin.com/{loc} {code}"
 
 
 def thomson(row):

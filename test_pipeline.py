@@ -340,8 +340,34 @@ def test_fotos_auto():
     assert fa.slug({"store": "XXL", "name": "Cup, sneaker – herre"}) == "xxl-cup-sneaker-herre"
     frame = {"name": 'Samsung The Frame 55" 4K QLED TV 2026 TQ55LS03HAUXXC', "brand": "Samsung", "mpn": ""}
     assert fa.samsung.__name__ in str(fa.BRAND_SOURCES) and fa.model_code(frame, r"\b[A-Z]{2}-?(?=[A-Z0-9]*\d)[A-Z0-9]{6,}(?:/[A-Z]{2})?\b") == "TQ55LS03HAUXXC"
-    assert fa.garmin({"name": "Garmin Venu 3", "mpn": "010-02784-01"})[0][0] == "https://res.garmin.com/nb_NO/products/010-02784-01/v/cf-lg.jpg"
     assert fa.garmin({"name": "Garmin Venu 3", "mpn": ""}) == ([], "sin referencia de Garmin"), "no part number, no guess"
+    import urllib.error
+
+    def fake_get(missing, gallery):  # missing: URL parts that answer 404; gallery: Samsung siteCode -> its images
+        def get(url):
+            if any(m in url for m in missing):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            site = url.split("siteCode=")[1].split("&")[0] if "siteCode=" in url else ""
+            return json.dumps({"response": {"resultData": {"productList": [{"modelList": [
+                {"modelCode": "TQ55LS03HAUXXC", "galleryImage": gallery.get(site, [])}]}]}}}).encode()
+        return get
+    get = fa.get
+    try:
+        venu = {"name": "Garmin Venu 3", "mpn": "010-02784-01"}
+        fa.get = fake_get([], {})
+        assert fa.garmin(venu)[0][0] == "https://res.garmin.com/nb_NO/products/010-02784-01/v/cf-lg.jpg", "Norwegian set first"
+        fa.get = fake_get(["/nb_NO/"], {})
+        pics, note = fa.garmin(venu)  # rule: no Norwegian page -> a European one of the same brand
+        assert pics[0] == "https://res.garmin.com/en_GB/products/010-02784-01/v/cf-lg.jpg" and note == "garmin.com/en_GB 010-02784-01"
+        fa.get = fake_get(["/nb_NO/", "/en_GB/"], {})
+        assert fa.garmin(venu) == ([], "garmin.com no tiene 010-02784-01")
+        fa.get = fake_get([], {"no": ["//img/a.jpg"], "dk": ["//img/1.jpg", "//img/2.jpg", "//img/3.jpg"]})
+        pics, note = fa.samsung(frame)  # Norway has 1 photo, Sweden none, Denmark 3: Denmark's
+        assert pics[0] == "https://img/1.jpg" and len(pics) == 3 and note == "samsung.com/dk TQ55LS03HAUXXC"
+        fa.get = fake_get([], {"no": ["//img/1.jpg", "//img/2.jpg", "//img/3.jpg"], "dk": ["//img/x.jpg"] * 5})
+        assert fa.samsung(frame)[1] == "samsung.com/no TQ55LS03HAUXXC", "Norway is enough: no other site asked"
+    finally:
+        fa.get = get
     shop = {"products": [{"variants": [{"sku": "55QG7C14"}, {"sku": "65QG7C14"}], "images": [
         {"position": 3, "src": "https://cdn.shopify.com/s/files/65QG7C14_04.jpg?v=1"}, {"position": 2, "src": "https://cdn.shopify.com/s/files/55QG7C14_02.jpg?v=1"},
         {"position": 1, "src": "https://cdn.shopify.com/s/files/65QG7C14_01_seal.jpg?v=1"}, {"position": 4, "src": "https://cdn.shopify.com/s/files/dolby_atmos_15.jpg?v=1"}]}]}
