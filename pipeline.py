@@ -581,17 +581,27 @@ def gone_page(name, live):
 """
 
 
-def site_files(data, root):
-    """salida/tilbud/<slug>.html for every deal on the page (pages of deals that left become gone_page), sitemap.xml (live deals only) and feed.xml (RSS of live deals)."""
+def site_files(data, root, log=None):
+    """salida/tilbud/<slug>.html for every deal on the page, sitemap.xml (live deals only) and feed.xml (RSS of live deals).
+    log: CSV (slug,name) of every deal page ever made, kept in git because CI starts with an empty salida/tilbud;
+    deals that left get a gone_page there, so shared links don't end in a 404."""
     root, day = Path(root), data["day"]
     pages = root / "tilbud"
     pages.mkdir(exist_ok=True)
     live = [d for d in data["deals"] if not d.get("expired")]
-    current = {f"{slug(d)}.html" for d in data["deals"]}
-    for old in pages.glob("*.html"):  # a deal that left the page: shared links land on a short "over" page instead of a 404
-        if old.name not in current:
-            name = re.search(r"<h1>(.*?)</h1>", old.read_text(encoding="utf-8"), re.S)
-            old.write_text(gone_page(name.group(1) if name else "Tilbudet", live), encoding="utf-8")
+    known = {}
+    if log and Path(log).exists():
+        with open(log, encoding="utf-8", newline="") as f:
+            known = {r["slug"]: r["name"] for r in csv.DictReader(f)}
+    known |= {slug(d): d["name"] for d in data["deals"]}
+    for s, name in known.items():
+        if s not in {slug(d) for d in data["deals"]}:
+            (pages / f"{s}.html").write_text(gone_page(html.escape(name), live), encoding="utf-8")
+    if log:
+        with open(log, "w", encoding="utf-8", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["slug", "name"])
+            w.writerows(sorted(known.items()))
     for d in data["deals"]:
         (pages / f"{slug(d)}.html").write_text(deal_page(d, day, live), encoding="utf-8")
     urls = [(SITE + p, day if p == "/" else None) for p in PAGES] + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in live]
@@ -635,7 +645,7 @@ def main():
     for e in errors:
         print(f"chollos.csv {e}")
     build(data, out)
-    site_files(data, Path(out).parent)
+    site_files(data, Path(out).parent, HERE / "tilbud_sider.csv")
     print(f"cargadas {added} filas nuevas ({skipped} descartadas por inválidas) | día {data['day']}: {data['products']} productos en "
           f"{len(data['stores'])} tiendas -> {len(data['deals'])} chollos reales, {len(data['fakes'])} descuentos falsos, "
           f"{data['no_history']} sin historial suficiente, {len(data['held'])} esperando fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")

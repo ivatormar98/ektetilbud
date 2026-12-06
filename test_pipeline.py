@@ -364,8 +364,9 @@ def test_site_files_pages_sitemap_feed():
     gone = dict(live, name="Gammel", expired=True)
     live["series"] = [["2026-11-01", 1000], ["2026-11-02", 1000], ["2026-12-01", 900]]
     other = dict(live, name="Annen", cat="Lyd", series=[])
-    (root / "tilbud").mkdir(); (root / "tilbud" / "borte.html").write_text("<h1>Borte &amp; vekk</h1>", encoding="utf-8")
-    p.site_files({"day": "2026-12-05", "deals": [live, gone, other]}, root)
+    log = root / "sider.csv"; log.write_text("slug,name\nborte,Borte & vekk\n", encoding="utf-8")
+    p.site_files({"day": "2026-12-05", "deals": [live, gone, other]}, root, log)
+    assert "kaffe-script-aeble-power,Kaffe" in log.read_text(encoding="utf-8") and "borte,Borte & vekk" in log.read_text(encoding="utf-8")
     assert p.slug(live) == "kaffe-script-aeble-power"
     left = (root / "tilbud" / "borte.html").read_text(encoding="utf-8")  # a deal that left: no 404, a noindex "over" page
     assert "noindex" in left and "<h1>Borte &amp; vekk</h1>" in left and "/tilbud/kaffe-script-aeble-power" in left
