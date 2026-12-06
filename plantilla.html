@@ -176,7 +176,7 @@ footer nav{height:auto;gap:16px}
   .tema{margin-left:auto}
   .wrap{padding:0 16px}
 }
-/* deal sheet: native modal <dialog>, frosted glass over the blurred page */
+/* deal sheet: native modal <dialog> over a dimmed page */
 button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
 .card .open::after{content:"";position:absolute;inset:0;border-radius:16px}  /* whole card opens the sheet */
 @media (hover:hover){.card:hover .open{background:var(--ink);color:var(--bg)}}
@@ -194,7 +194,7 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
   .card .open{height:36px}
 }
 .ficha{max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line2);border-radius:24px;color:var(--ink);
-  background:color-mix(in srgb,var(--card) 94%,transparent);-webkit-backdrop-filter:blur(36px) saturate(1.6);backdrop-filter:blur(36px) saturate(1.6);
+  background:var(--card);
   box-shadow:0 24px 64px rgba(4,14,8,.28),inset 0 1px 0 rgba(255,255,255,.3);overflow:hidden auto;overscroll-behavior:contain;
   opacity:0;transition-property:opacity,transform,display,overlay;transition-duration:.25s;transition-timing-function:var(--ease);transition-behavior:allow-discrete}
 .ficha[open]{opacity:1}
@@ -204,10 +204,10 @@ button.go{width:100%;border:0;font:inherit;font-weight:500;cursor:pointer}
   .ficha[open]{transform:none}
   @starting-style{.ficha[open]{transform:translateY(16px) scale(.98)}}
 }
-.ficha::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(5,16,9,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0);
-  transition-property:background-color,backdrop-filter,display,overlay;transition-duration:.25s;transition-behavior:allow-discrete}
-.ficha[open]::backdrop{background:rgba(5,16,9,.4);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-@starting-style{.ficha[open]::backdrop{background:rgba(5,16,9,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}}
+.ficha::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(5,16,9,0);
+  transition-property:background-color,display,overlay;transition-duration:.25s;transition-behavior:allow-discrete}
+.ficha[open]::backdrop{background:rgba(5,16,9,.55)}  /* no backdrop blur: animating a full-screen blur made opening a deal and its carousel stutter */
+@starting-style{.ficha[open]::backdrop{background:rgba(5,16,9,0)}}
 @media (prefers-reduced-motion:reduce){.ficha,.ficha::backdrop{transition-duration:.1s}}
 .ficha{width:min(980px,calc(100% - 32px))}
 .ficha .x{position:absolute;top:24px;right:24px;z-index:3;width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);
