@@ -127,7 +127,8 @@ function gallery(d) {
   imgs.forEach((src, i) => {
     const sl = el("div", "gal-slide"), im = el("img");
     sl.setAttribute("role", "group"); sl.setAttribute("aria-roledescription", "bilde"); sl.setAttribute("aria-label", `${i + 1} av ${imgs.length}`);
-    im.src = src; im.alt = i ? "" : d.name; im.loading = i ? "lazy" : "eager"; im.decoding = "async";
+    // no lazy: in a horizontal scroller the later slides only start loading when reached, so they flash empty
+    im.src = src; im.alt = i ? "" : d.name; im.decoding = "async"; if (i) im.fetchPriority = "low";
     sl.append(im); track.append(sl);
   });
   const stage = el("div", "gal-stage"); stage.append(track);
