@@ -125,6 +125,27 @@ def test_broken_feed_does_not_stop_others():
         assert db.execute("SELECT store FROM loaded").fetchall() == [("tienda",)], "broken feeds are not marked loaded"
 
 
+def test_partnerads_feed():
+    xml = """<?xml version="1.0" encoding="iso-8859-1"?>
+<produkter>
+<produkt><forhandler>Staybeautiful</forhandler><kategorinavn>Hudpleie</kategorinavn><brand>Clinique</brand><produktnavn>Moisture Surge&amp;trade; 50 ml</produktnavn>
+<produktid>1</produktid><ean>0192333101155</ean><nypris>299.00</nypris><glpris>399.00</glpris><lagerantall>in stock</lagerantall>
+<billedurl>https://shop.no/a.webp</billedurl><vareurl>https://www.partner-ads.com/no/klikbanner.php?bannerid=1&amp;htmlurl=https://shop.no/a</vareurl></produkt>
+<produkt><forhandler>Dibea</forhandler><produktnavn>Støvsuger</produktnavn><nypris>3000.00</nypris><glpris>3000.00</glpris><lagerantall>0</lagerantall>
+<vareurl>https://www.partner-ads.com/no/klikbanner.php?bannerid=2&amp;htmlurl=https://shop.no/b</vareurl></produkt>
+</produkter>"""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "2026-12-06").mkdir()
+        (Path(tmp) / "2026-12-06" / "staybeautiful.xml").write_bytes(xml.encode("iso-8859-1"))
+        db = p.connect(":memory:")
+        assert p.ingest(db, tmp) == (2, 0)
+        rows = db.execute("SELECT p.ean, p.name, p.brand, o.price, o.old, o.stock, o.url FROM offer o JOIN product p USING(ean) ORDER BY o.price").fetchall()
+        assert rows[0][:6] == ("0192333101155", "Moisture Surge™ 50 ml", "Clinique", 299.0, 399.0, 1), rows[0]
+        assert rows[1][0].startswith("98") and len(rows[1][0]) == 14 and rows[1][1] == "Støvsuger", "no EAN: synthetic id from the URL"
+        assert rows[1][4] is None and rows[1][5] == 0, "same 'before' price is no discount; lagerantall 0 is out of stock"
+        assert p.shop("aktivvinter") == "AktivVinter"
+
+
 def test_back_after_month_out_of_stock():
     db, ean, start = p.connect(":memory:"), "7000000000017", dt.date(2026, 9, 1)
     db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,?,?,?,?)", (ean, "X", "", "TV", ""))

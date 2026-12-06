@@ -1,16 +1,16 @@
 # Every morning: download the feeds, update the price history, rebuild the page and publish it on GitHub Pages.
-# Setup: Settings -> Pages -> Source: "GitHub Actions"; Settings -> Secrets -> Actions: one secret per feed URL (FEED_KOMPLETT ...).
+# Setup: Settings -> Pages -> Source: "GitHub Actions"; Settings -> Secrets -> Actions: DB_KEY (encrypts precios.db) and one secret per feed URL (FEED_AKTIVVINTER ...).
 name: Oppdater tilbud
 on:
   schedule:
     - cron: "0 5 * * *"   # 06:00 Oslo in winter, 07:00 in summer
     - cron: "0 13 * * *"  # second run: GitHub sometimes starts the first one hours late; prisvakt and seguimiento read each page once a day
   workflow_dispatch:       # "Run workflow" button for a manual run
-  push:                    # publish every change (e.g. a new line in chollos.csv); the bot's own precios.db push doesn't retrigger
+  push:                    # publish every change (e.g. a new line in chollos.csv); the bot's own CSV push doesn't retrigger
     branches: [main]
 
 permissions:
-  contents: write   # to save precios.db back to the repo
+  contents: write   # to save the CSVs back to the repo and precios.db to the "prishistorikk" release
   pages: write
   id-token: write
 
@@ -30,10 +30,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --quiet pillow && python test_pipeline.py   # Pillow: tests, fotos_auto.py and fotos.py
+      # precios.db is not in git (too big with whole affiliate catalogues): the newest encrypted copy in the "prishistorikk"
+      # release. Any doubt stops the run, so an empty or stale database is never saved over the real history.
+      - name: Hent prishistorikk
+        run: |
+          set -euo pipefail
+          test -n "$DB_KEY" || { echo "::error::falta el secreto DB_KEY"; exit 1; }
+          if out=$(gh release view prishistorikk --json assets -q '.assets[].name' 2>&1); then
+            last=$(printf '%s\n' "$out" | grep '^precios-.*\.db\.gz\.enc$' | sort | tail -1 || true)
+            test -n "$last" || { echo "::error::la release prishistorikk no tiene ninguna copia"; exit 1; }
+            gh release download prishistorikk --pattern "$last" --output - | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:DB_KEY | gunzip > precios.db
+          elif printf '%s' "$out" | grep -q "release not found"; then   # first run after leaving git: its last committed copy
+            git fetch --quiet --deepen=200 origin main
+            git show "$(git log -1 --format=%H -- precios.db)^:precios.db" > precios.db
+          else
+            echo "::error::$out"; exit 1
+          fi
+          python -c "import sqlite3; print('precios.db:', sqlite3.connect('precios.db').execute('SELECT count(*) FROM offer').fetchone()[0], 'precios')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_KEY: ${{ secrets.DB_KEY }}
       - name: Last ned kataloger
         run: python descargar_feeds.py
         env:   # add one line per store in fuentes.json
           FEED_KOMPLETT: ${{ secrets.FEED_KOMPLETT }}
+          FEED_AKTIVVINTER: ${{ secrets.FEED_AKTIVVINTER }}
+          FEED_CARLS: ${{ secrets.FEED_CARLS }}
+          FEED_DIBEA: ${{ secrets.FEED_DIBEA }}
+          FEED_STAYBEAUTIFUL: ${{ secrets.FEED_STAYBEAUTIFUL }}
       - name: Descubrir productos nuevos para la prisvakt (lunes, primera ejecución)
         if: github.event.schedule == '0 5 * * *'
         run: if [ "$(date -u +%u)" = "1" ]; then python descubrir.py; else echo "descubrir.py solo corre los lunes"; fi
@@ -55,12 +79,24 @@ jobs:
           ICECAT_USER: ${{ secrets.ICECAT_USER }}
       - run: python fotos.py   # shrink carousel photos in the published copy
       - run: python pipeline.py
-      # shortcut: the price history lives in the repo as one SQLite file; move it to a database or release asset once it passes ~50 MB.
+      # Encrypted with DB_KEY because the release is public (the repo is). Keeps the 14 newest copies (a week at two runs a day).
       - name: Lagre prishistorikk
+        run: |
+          set -euo pipefail
+          f="precios-$(date -u +%F-%H%M).db.gz.enc"
+          gzip -c precios.db | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:DB_KEY -out "$f"
+          gh release view prishistorikk >/dev/null 2>&1 || gh release create prishistorikk --prerelease --title "Prishistorikk" --notes "precios.db, kryptert. Brukes bare av workflowen «Oppdater tilbud»."
+          gh release upload prishistorikk "$f"
+          ls -l "$f"
+          gh release view prishistorikk --json assets -q '.assets[].name' | grep '^precios-.*\.db\.gz\.enc$' | sort | head -n -14 | xargs -r -n1 gh release delete-asset prishistorikk -y
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_KEY: ${{ secrets.DB_KEY }}
+      - name: Lagre CSV-filene
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add precios.db seguimiento.csv precios_vistos.csv prisvakt.csv fotos_pendientes.csv fotos_auto.csv
+          git add seguimiento.csv precios_vistos.csv prisvakt.csv fotos_pendientes.csv fotos_auto.csv
           git add fotos_icecat.csv salida/img/auto 2>/dev/null || true   # only exist once fotos_auto.py has run with ICECAT_USER
           git diff --cached --quiet || git commit -m "Priser $(date -u +%F)"
           git pull --rebase --autostash origin main   # someone may have pushed (e.g. chollos.csv); autostash: fotos.py edits the published copy

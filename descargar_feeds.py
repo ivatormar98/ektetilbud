@@ -2,7 +2,7 @@
 Feed URLs carry your publisher token, so they live in environment variables (GitHub secrets), never in the repo.
 fuentes.json lists them: [{"tienda": "komplett", "formato": "xml", "env": "FEED_KOMPLETT"}, ...]
 Usage: python descargar_feeds.py"""
-import datetime as dt, gzip, json, os, shutil, sys, urllib.request
+import datetime as dt, gzip, json, os, shutil, sqlite3, sys, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -39,7 +39,12 @@ def main():
     out = HERE / "feeds" / dt.date.today().isoformat()
     out.mkdir(parents=True, exist_ok=True)
     ok = 0
+    db = HERE / "precios.db"  # second run of the day: skip what is already loaded (Partner-ads serves each feed once a day)
+    done = {s for (s,) in sqlite3.connect(db).execute("SELECT store FROM loaded WHERE day=?", (out.name,))} if db.exists() else set()
     for src in json.load(open(HERE / "fuentes.json", encoding="utf-8")):
+        if src["tienda"] in done:
+            print(f"saltado {src['tienda']}: ya cargado hoy")
+            continue
         url = os.environ.get(src["env"], "").strip()
         if src["formato"] not in ("xml", "csv") or not url.startswith("https://"):
             print(f"saltado {src['tienda']}: falta la variable {src['env']} o el formato no es xml/csv")

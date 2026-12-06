@@ -126,19 +126,23 @@ La web sigue el modo del sistema. El botón sol/luna del menú lo cambia y la el
 ## Con catálogos reales
 
 1. Borra la carpeta `feeds/` de la demo y el archivo `precios.db`.
-2. Cada día, descarga los catálogos en `feeds/AAAA-MM-DD/<tienda>.xml` (formato Adtraction) o `<tienda>.csv` (formato Awin).
+2. Cada día, descarga los catálogos en `feeds/AAAA-MM-DD/<tienda>.xml` (formato Adtraction o Partner-ads) o `<tienda>.csv` (formato Awin).
 3. Ejecuta `python pipeline.py`. Los días que ya cargó los salta.
 
 **`precios.db` es el historial de precios: no lo borres.** Ahí está todo el valor del proyecto.
+
+Desde el 6-12-2026 `precios.db` no está en git: con catálogos enteros pasaría del límite de 100 MB de GitHub. El workflow la guarda cifrada (AES-256, clave en el secreto `DB_KEY`) en la release `prishistorikk` como `precios-AAAA-MM-DD-HHMM.db.gz.enc`, conserva las 14 copias más recientes y al empezar descarga la última. Si no puede recuperarla, el run se para, para no guardar nunca una base vacía encima del historial. **Guarda `DB_KEY` también en tu gestor de contraseñas: sin ella las copias no se pueden leer.** Para tener una copia en local, descarga la última de la release y ejecuta `openssl enc -d -aes-256-cbc -pbkdf2 -in precios-….db.gz.enc | gunzip > precios.db` (pide la clave).
+
+Los catálogos de Partner-ads (`<produkter><produkt>`) se leen con el mismo lector XML; sus campos están en `PARTNERADS`. Los productos sin EAN reciben un identificador sacado de su URL (empieza por 98). Partner-ads sirve cada catálogo una vez al día, así que `descargar_feeds.py` se salta las tiendas ya cargadas hoy. Las fotos del catálogo no se pueden guardar ni cachear: hay que cargarlas desde la web del anunciante.
 
 Los nombres de columna se han escrito según la documentación de Adtraction y Awin. Compruébalos con el primer catálogo real; están en `FIELDS`, al principio de `pipeline.py`.
 
 ## Publicarlo (GitHub Pages, gratis)
 
-`.github/workflows/diario.yml` se ejecuta cada mañana y con cada push a `main`. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), busca fotos en Open Icecat para los chollos automáticos que esperan (`fotos_auto.py`), reduce las fotos y quita los `.txt` de la copia publicada (`fotos.py`), guarda `precios.db` en el repositorio y publica la carpeta `salida/`.
+`.github/workflows/diario.yml` se ejecuta cada mañana y con cada push a `main`. Pasa los tests, descarga los catálogos (`descargar_feeds.py`), actualiza el historial y la página (`pipeline.py`), busca fotos en Open Icecat para los chollos automáticos que esperan (`fotos_auto.py`), reduce las fotos y quita los `.txt` de la copia publicada (`fotos.py`), guarda `precios.db` cifrada en la release `prishistorikk` y los CSV en el repositorio, y publica la carpeta `salida/`.
 
 1. Crea un repositorio en GitHub con el contenido de esta carpeta. Antes, borra `precios.db` para que no se mezclen los datos de la demo.
-2. En GitHub, ve a Settings → Pages → Source y elige «GitHub Actions».
+2. En GitHub, ve a Settings → Pages → Source y elige «GitHub Actions». Crea el secreto `DB_KEY` con una clave larga al azar.
 3. Por cada tienda:
    - añade una línea en `fuentes.json`
    - añade un *secret* en Settings → Secrets → Actions con la URL del catálogo (por ejemplo `FEED_KOMPLETT`); esa URL lleva tu token y no debe ir en el código

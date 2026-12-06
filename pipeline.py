@@ -26,6 +26,10 @@ FIELDS = {
             "price": "search_price", "old": "product_price_old", "url": "aw_deep_link", "stock": "in_stock", "currency": "currency",
             "gtin": "product_GTIN", "mpn": "mpn"},
 }
+# Partner-ads XML (<produkter><produkt>, field list in their feedvejledning.php): read by the same .xml reader.
+# Their docs say "lagerantal", the real feeds "lagerantall"; ean is optional (Dibea has none).
+PARTNERADS = {"ean": "ean", "produktnavn": "name", "brand": "brand", "kategorinavn": "cat", "billedurl": "img", "nypris": "price",
+              "glpris": "old", "vareurl": "url", "lagerantall": "stock", "lagerantal": "stock"}
 
 # Store category / product name (Norwegian) -> our category. First match wins.
 CATS = [(r"iphone|ipad|galaxy tab|galaxy [saz]\d|mobiltelefon|nettbrett|lesebrett|pixel \d", "Mobil og nettbrett"),
@@ -41,7 +45,7 @@ CATS = [(r"iphone|ipad|galaxy tab|galaxy [saz]\d|mobiltelefon|nettbrett|lesebret
 
 
 STORE_NAMES = {"elkjop": "Elkjøp", "netonnet": "NetOnNet", "xxl": "XXL", "kjell": "Kjell & Company",
-               "sport1": "Sport 1"}  # feed file name -> shown name; others are capitalized
+               "sport1": "Sport 1", "aktivvinter": "AktivVinter"}  # feed file name -> shown name; others are capitalized
 
 
 def shop(slug):
@@ -64,7 +68,9 @@ def num(v):
 def clean(raw):
     """Validate one feed row (feeds are third-party input). Returns a row dict or None to skip it."""
     ean = re.sub(r"\D", "", raw.get("ean") or "")
-    price, name, url = num(raw.get("price")), (raw.get("name") or "").strip()[:300], (raw.get("url") or "").strip()
+    price, name, url = num(raw.get("price")), html.unescape(raw.get("name") or "").strip()[:300], (raw.get("url") or "").strip()
+    if not ean and url.startswith("https://"):  # no EAN (shop's own products): an id from the URL, as prisvakt.py does for sizes
+        ean = "98" + str(int(hashlib.sha1(url.encode()).hexdigest(), 16))[:12]
     if not (8 <= len(ean) <= 14) or not price or not name or not url.startswith("https://"):
         return None
     if (raw.get("currency") or "NOK").strip().upper() != "NOK":
@@ -74,7 +80,7 @@ def clean(raw):
     gtin = re.sub(r"\D", "", raw.get("gtin") or "")
     return {"ean": ean.zfill(13), "name": name, "brand": (raw.get("brand") or "").strip()[:80], "cat": (raw.get("cat") or "").strip()[:120],
             "img": img if img.startswith("https://") else "", "price": price, "old": old if old and old > price else None, "url": url,
-            "stock": str(raw.get("stock", "")).strip().lower() in {"yes", "1", "true", "in stock", "instock", "ja"},
+            "stock": (s := str(raw.get("stock", "")).strip().lower()) in {"yes", "true", "in stock", "instock", "ja"} or (s.isdigit() and int(s) > 0),
             "gtin": gtin if 8 <= len(gtin) <= 14 else "", "mpn": (raw.get("mpn") or "").strip()[:60]}
 
 
@@ -86,8 +92,9 @@ def read_feed(path):
             for r in csv.DictReader(f):
                 yield {f2k[k]: v for k, v in r.items() if k in f2k}
     else:
+        f2k.update(PARTNERADS)
         for _, el in ET.iterparse(path):  # streaming: real feeds can be hundreds of MB
-            if el.tag == "product":
+            if el.tag in ("product", "produkt"):
                 yield {f2k[c.tag]: c.text for c in el if c.tag in f2k}
                 el.clear()
 
