@@ -4,5 +4,6 @@
   {"tienda": "carls", "formato": "xml", "env": "FEED_CARLS"},
   {"tienda": "dibea", "formato": "xml", "env": "FEED_DIBEA"},
   {"tienda": "staybeautiful", "formato": "xml", "env": "FEED_STAYBEAUTIFUL"},
-  {"tienda": "globaltools", "formato": "xml", "env": "FEED_GLOBALTOOLS"}
+  {"tienda": "globaltools", "formato": "xml", "env": "FEED_GLOBALTOOLS"},
+  {"tienda": "proshop", "formato": "xml", "env": "FEED_PROSHOP"}
 ]

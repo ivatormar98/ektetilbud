@@ -59,6 +59,7 @@ jobs:
           FEED_DIBEA: ${{ secrets.FEED_DIBEA }}
           FEED_STAYBEAUTIFUL: ${{ secrets.FEED_STAYBEAUTIFUL }}
           FEED_GLOBALTOOLS: ${{ secrets.FEED_GLOBALTOOLS }}
+          FEED_PROSHOP: ${{ secrets.FEED_PROSHOP }}
       - name: Descubrir productos nuevos para la prisvakt (lunes, primera ejecución)
         if: github.event.schedule == '0 5 * * *'
         run: if [ "$(date -u +%u)" = "1" ]; then python descubrir.py; else echo "descubrir.py solo corre los lunes"; fi
