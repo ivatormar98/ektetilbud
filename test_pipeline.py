@@ -1,5 +1,5 @@
 """Self-check for pipeline.py: python test_pipeline.py  (no test framework needed)"""
-import csv, datetime as dt, json, tempfile, xml.etree.ElementTree as ET
+import contextlib, csv, datetime as dt, io, json, tempfile, xml.etree.ElementTree as ET
 from pathlib import Path
 import pipeline as p
 
@@ -136,7 +136,7 @@ def test_partnerads_feed():
 </produkter>"""
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "2026-12-06").mkdir()
-        (Path(tmp) / "2026-12-06" / "staybeautiful.xml").write_bytes(xml.encode("iso-8859-1"))
+        (Path(tmp) / "2026-12-06" / "butikk.xml").write_bytes(xml.encode("iso-8859-1"))  # not in fuentes.json: no affiliate filter
         db = p.connect(":memory:")
         assert p.ingest(db, tmp) == (2, 0)
         rows = db.execute("SELECT p.ean, p.name, p.brand, o.price, o.old, o.stock, o.url FROM offer o JOIN product p USING(ean) ORDER BY o.price").fetchall()
@@ -150,8 +150,7 @@ def test_back_after_month_out_of_stock():
     db, ean, start = p.connect(":memory:"), "7000000000017", dt.date(2026, 9, 1)
     db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,?,?,?,?)", (ean, "X", "", "TV", ""))
     for i in range(61):  # 20 days in stock at 1000, 40 days sold out, back today at 800
-        db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,?)", (ean, "s", (start + dt.timedelta(days=i)).isoformat(),
-                   800 if i == 60 else 1000, None, "https://s/x", int(i < 20 or i == 60)))
+        p.put(db, ean, "s", (start + dt.timedelta(days=i)).isoformat(), 800 if i == 60 else 1000, None, "https://s/x", i < 20 or i == 60)
     assert p.score(db)["deals"] == [], "no 30-day low to compare with: no deal, and no crash"
 
 
@@ -241,7 +240,7 @@ def p_clean_ok(ean):
 
 def test_presale_low_needs_history():
     db = p.connect(":memory:")
-    add = lambda day, price, old: db.execute("INSERT INTO offer VALUES('1','power',?,?,?,'https://p.no',1)", (day, price, old))
+    add = lambda day, price, old: p.put(db, "1", "power", day, price, old, "https://p.no", True)
     add("2026-11-29", 2199, None); add("2026-11-30", 2199, 3999)  # one day seen before the "sale": not enough to call it fake
     assert p.presale_low(db, "1", "power", "2026-11-30") is None
     for i in range(30):
@@ -302,7 +301,7 @@ def test_forpris_deals():
     three = ["/img/1.webp", "/img/2.webp", "/img/3.webp"]
     def add(ean, store, day, price, old):
         db.execute("INSERT OR REPLACE INTO product(ean, name, brand, cat, img) VALUES(?,?,'','TV','')", (ean, f"P{ean}"))
-        db.execute("INSERT INTO offer VALUES(?,?,?,?,?,?,1)", (ean, store, day, price, old, f"https://www.{store}.no/{ean}"))
+        p.put(db, ean, store, day, price, old, f"https://www.{store}.no/{ean}", True)
     add("1", "power", "2026-12-04", 9990, 14990); add("1", "power", "2026-12-05", 9990, 14990)  # two days of history, sale all along
     add("2", "lyko", "2026-12-05", 34, 49)            # Lyko's strikethrough isn't a førpris
     add("3", "xxl", "2026-12-04", 900, None); add("3", "xxl", "2026-12-05", 950, 1290)  # we saw 900 before the "sale": contradicted
@@ -390,7 +389,7 @@ def test_fotos_auto():
     db = p.connect(":memory:")  # fotos_pendientes.csv gets the real GTIN, never the synthetic 98... key
     for ean, gtin in [("98123456789012", "7310000000001"), ("98123456789013", ""), ("8806095337265", "8806095337265")]:
         db.execute("INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(?,?,'Samsung','TV','',?,'M1')", (ean, f"P{ean}", gtin))
-        db.execute("INSERT INTO offer VALUES(?,'power','2026-12-05',900,1290,?,1)", (ean, f"https://www.power.no/{ean}"))
+        p.put(db, ean, "power", "2026-12-05", 900, 1290, f"https://www.power.no/{ean}", True)
     held = {h["url"][-14:].lstrip("/"): (h["ean"], h["brand"], h["mpn"]) for h in p.score(db)["held"]}
     assert held == {"98123456789012": ("7310000000001", "Samsung", "M1"), "98123456789013": ("", "Samsung", "M1"),
                     "8806095337265": ("8806095337265", "Samsung", "M1")}, held
@@ -449,6 +448,96 @@ def test_record_since_and_store_table():
     assert "Pris i andre butikker" not in p.deal_page(dict(d, stores=[["Power", 999]]), "2026-12-06")
 
 
+def test_affiliate_filter():
+    item = lambda ean, name, cat, price, stock: (f"<produkt><kategorinavn>{cat}</kategorinavn><produktnavn>{name}</produktnavn>{f'<ean>{ean}</ean>' if ean else ''}"
+                                                 f"<nypris>{price}</nypris><lagerantall>{stock}</lagerantall><vareurl>https://shop.no/{name}</vareurl></produkt>")
+    xml = "<produkter>" + "".join([item("7000000000017", "Sony WH-1000XM6", "Hodetelefoner", 3490, 5),
+                                   item("", "UtenEAN", "Hodetelefoner", 3490, 5),            # no EAN: Icecat can't find its photos
+                                   item("7000000000024", "Utsolgt", "Hodetelefoner", 3490, 0),
+                                   item("7000000000031", "Kabel", "Hodetelefoner", 99, 5),   # under MIN_PRICE
+                                   item("7000000000048", "Hagebord", "Hagemøbler", 2990, 5),  # not our category
+                                   item("7000000000055", "Bosch drill", "Verktøy", 1290, 5)]) + "</produkter>"
+    assert "proshop" in p.AFFILIATE
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "2026-12-08").mkdir()
+        (Path(tmp) / "2026-12-08" / "proshop.xml").write_text(xml, encoding="utf-8")
+        db = p.connect(":memory:")
+        with contextlib.redirect_stdout(io.StringIO()) as log:  # its ::notice lines would show on the CI run's page
+            assert p.ingest(db, tmp) == (2, 0)
+        assert "entran 2 de 6" in log.getvalue() and "Hagemøbler 1" in log.getvalue()
+        assert [n for (n,) in db.execute("SELECT name FROM product ORDER BY name")] == ["Bosch drill", "Sony WH-1000XM6"]
+        p.WHOLE.add("proshop")
+        try:
+            db.execute("DELETE FROM loaded")
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert p.ingest(db, tmp) == (3, 0), "a store in WHOLE skips only the category filter"
+        finally:
+            p.WHOLE.discard("proshop")
+        (Path(tmp) / "2026-12-09").mkdir()  # every row filtered out: still loaded, so it isn't downloaded again
+        (Path(tmp) / "2026-12-09" / "proshop.xml").write_text("<produkter>" + item("", "UtenEAN", "TV", 3490, 5) + "</produkter>", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert p.ingest(db, tmp) == (0, 0)
+        assert db.execute("SELECT 1 FROM loaded WHERE day='2026-12-09'").fetchone()
+
+
+def test_runs_store_only_changes():
+    db, D = p.connect(":memory:"), lambda i: p.shift("2026-11-01", i)
+    put = lambda i, price, old=None, stock=True, url="https://s/1": p.put(db, "1", "s", D(i), price, old, url, stock)
+    runs = lambda: db.execute("SELECT day, last, price, old, stock, url FROM offer ORDER BY day").fetchall()
+    for i in range(5):
+        put(i, 100, url=f"https://s/{i}")
+    assert runs() == [(D(0), D(4), 100, None, 1, "https://s/4")], "same price five days: one row, latest url"
+    put(5, 90); put(6, 90, 120); put(7, 90, 120, False)  # price, before-price and stock each start a run
+    put(9, 90, 120, False)                                   # day 8 not in the catalogue: a gap, a new run
+    assert [r[:2] for r in runs()] == [(D(0), D(4)), (D(5), D(5)), (D(6), D(6)), (D(7), D(7)), (D(9), D(9))]
+    put(8, 90, 120, False)                                   # a late day fills the gap: runs merge
+    assert runs()[-1][:2] == (D(7), D(9)) and len(runs()) == 4
+    put(2, 80)                                               # a repeated line for a day already seen: the last one wins, the run splits
+    assert [r[:3] for r in runs()[:3]] == [(D(0), D(1), 100), (D(2), D(2), 80), (D(3), D(4), 100)]
+    put(2, 100)
+    assert runs()[0][:2] == (D(0), D(4)), "and joins again"
+    days = [d for (d,) in db.execute("SELECT day FROM daily ORDER BY day")]
+    assert days == [D(i) for i in range(10)] and db.execute("SELECT stock FROM daily WHERE day=?", (D(8),)).fetchone() == (0,)
+
+
+def test_migration_from_daily_rows():
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "precios.db"
+        import sqlite3
+        old = sqlite3.connect(f)
+        old.executescript("""CREATE TABLE product(ean TEXT PRIMARY KEY, name TEXT, brand TEXT, cat TEXT, img TEXT);
+          CREATE TABLE offer(ean TEXT, store TEXT, day TEXT, price REAL, old REAL, url TEXT, stock INT, PRIMARY KEY(ean, store, day));
+          CREATE TABLE loaded(day TEXT, store TEXT, PRIMARY KEY(day, store));""")
+        rows = []
+        for i in range(40):  # 100 kr, a gap on day 10, 80 kr with a before-price days 20-24, back to 100, sold out on day 30
+            if i != 10:
+                rows.append(("1", "s", p.shift("2026-10-01", i), 80 if 20 <= i < 25 else 100, 120 if 20 <= i < 25 else None, f"https://s/{i}", int(i != 30)))
+        rows.append(("2", "t", "2026-10-05", 50, None, "https://t/2", 1))
+        old.executemany("INSERT INTO offer VALUES(?,?,?,?,?,?,?)", rows)
+        old.commit(); old.close()
+        db = p.connect(f)
+        assert db.execute("SELECT COUNT(*) FROM offer").fetchone()[0] == 7  # 0-9, 11-19, 20-24, 25-29, 30, 31-39, and product 2
+        assert sorted(db.execute("SELECT ean, store, day, price, old, url, stock FROM daily")) == sorted(
+            r[:5] + (db.execute("SELECT url FROM offer WHERE ean=? AND store=? AND day<=? AND last>=?", (r[0], r[1], r[2], r[2])).fetchone()[0], r[6]) for r in rows)
+        assert db.execute("SELECT url FROM offer WHERE day='2026-10-01'").fetchone() == ("https://s/9",), "a run keeps its latest url"
+        db.close()
+        again = p.connect(f)  # idempotent: nothing to migrate the second time
+        assert again.execute("SELECT COUNT(*) FROM daily").fetchone()[0] == len(rows)
+        again.close()
+
+
+def test_presale_days_with_gaps():
+    db, sale = p.connect(":memory:"), "2026-12-01"
+    for i in range(1, 31):  # the 30 days before the sale, 6 of them missing from the catalogue
+        if i % 5:
+            p.put(db, "1", "power", p.shift(sale, -i), 1000, None, "https://p.no", True)
+    p.put(db, "1", "power", sale, 900, 1500, "https://p.no", True)
+    assert db.execute("SELECT COUNT(*) FROM offer").fetchone()[0] > 2
+    assert p.presale_low(db, "1", "power", sale) is None, "24 of 30 days seen: too few, never fake"
+    p.put(db, "1", "power", p.shift(sale, -5), 1000, None, "https://p.no", True)
+    assert p.presale_low(db, "1", "power", sale) == 1000, "25 of 30: enough"
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -470,4 +559,8 @@ if __name__ == "__main__":
     test_fotos_auto()
     test_site_files_pages_sitemap_feed()
     test_record_since_and_store_table()
+    test_affiliate_filter()
+    test_runs_store_only_changes()
+    test_migration_from_daily_rows()
+    test_presale_days_with_gaps()
     print("ok")

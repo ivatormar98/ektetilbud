@@ -133,7 +133,17 @@ La web sigue el modo del sistema. El botón sol/luna del menú lo cambia y la el
 
 Desde el 6-12-2026 `precios.db` no está en git: con catálogos enteros pasaría del límite de 100 MB de GitHub. El workflow la guarda cifrada (AES-256, clave en el secreto `DB_KEY`) en la release `prishistorikk` como `precios-AAAA-MM-DD-HHMM.db.gz.enc`, conserva las 14 copias más recientes y al empezar descarga la última. Si no puede recuperarla, el run se para, para no guardar nunca una base vacía encima del historial. **Guarda `DB_KEY` también en tu gestor de contraseñas: sin ella las copias no se pueden leer.** Para tener una copia en local, descarga la última de la release y ejecuta `openssl enc -d -aes-256-cbc -pbkdf2 -in precios-….db.gz.enc | gunzip > precios.db` (pide la clave).
 
-Los catálogos de Partner-ads (`<produkter><produkt>`) se leen con el mismo lector XML; sus campos están en `PARTNERADS`. Los productos sin EAN reciben un identificador sacado de su URL (empieza por 98). Partner-ads sirve cada catálogo una vez al día, así que `descargar_feeds.py` se salta las tiendas ya cargadas hoy. Las fotos del catálogo no se pueden guardar ni cachear: hay que cargarlas desde la web del anunciante.
+**Solo se guardan los cambios** (desde el 8-12-2026). Cada fila de la tabla `offer` es un tramo: la tienda vendió el producto todos los días de `day` a `last` con el mismo precio, el mismo precio anterior y el mismo stock. Un cambio, o un día en que el producto no sale en el catálogo, abre una fila nueva. Así se sigue sabiendo qué días se vio cada producto, y la regla de 25 de 30 días para los descuentos falsos no cuenta los huecos. La URL de la fila es la última vista. La vista temporal `daily` (la crea `connect()`) devuelve una fila por producto, tienda y día, como la tabla de antes, y es la que leen `score()`, `presale_low()` y `descubrir.py`. Una copia con el formato viejo (una fila por día) se convierte sola la primera vez que `connect()` la abre: comprueba que salen los mismos días y, si no, para el run sin tocar nada.
+
+**Filtro de los catálogos de afiliado** (las tiendas de `fuentes.json`, desde el 8-12-2026; las de prisvakt no se filtran). Un producto solo entra si cumple todo esto:
+- tiene EAN de verdad, porque sin él Icecat no encuentra las 3 fotos;
+- está en stock;
+- cuesta al menos `MIN_PRICE` (200 kr);
+- es de nuestras categorías: las de `CATS` menos «Jul», o una palabra de `EXTRA` (electrónica, herramientas, deporte y outdoor, belleza).
+
+Para cargar entera una tienda, sin el filtro de categoría, añádela a `WHOLE`. Cada catálogo deja en el run un aviso «Filtro <tienda>» con cuántos productos entran y las categorías que más se quedan fuera, para ajustar `EXTRA`.
+
+Los catálogos de Partner-ads (`<produkter><produkt>`) se leen con el mismo lector XML; sus campos están en `PARTNERADS`. Los productos sin EAN reciben un identificador sacado de su URL (empieza por 98) y el filtro los deja fuera. Partner-ads sirve cada catálogo una vez al día, así que `descargar_feeds.py` se salta las tiendas ya cargadas hoy. Las fotos del catálogo no se pueden guardar ni cachear: hay que cargarlas desde la web del anunciante.
 
 Los nombres de columna se han escrito según la documentación de Adtraction y Awin. Compruébalos con el primer catálogo real; están en `FIELDS`, al principio de `pipeline.py`.
 

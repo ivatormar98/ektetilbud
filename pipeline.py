@@ -44,6 +44,26 @@ CATS = [(r"iphone|ipad|galaxy tab|galaxy [saz]\d|mobiltelefon|nettbrett|lesebret
         (r"julekalender", "Jul")]
 
 
+# Affiliate catalogues are whole shops (Proshop ~263 000 products), so only what could become a deal we can publish goes in:
+# a real EAN (Icecat finds the 3 photos by it), in stock, at least MIN_PRICE, and in our categories. prisvakt's shops are a hand-picked list: no filter.
+AFFILIATE = {f["tienda"] for f in json.loads((HERE / "fuentes.json").read_text(encoding="utf-8"))}
+MIN_PRICE = 200    # kr: below this a 10 % saving is pocket change, and cheap accessories are most of a big catalogue
+OUR_CATS = {c for _, c in CATS} - {"Jul"}
+# shortcut: words guessed for Proshop's category names (no real feed seen yet); ingest() prints the top dropped categories to tune it.
+EXTRA = re.compile(r"elektr|verktøy|drill|skru|\bsag\b|slipe|kompressor|høytrykk|gressklipp|trimmer|kamera|objektiv|drone|smart|komponent|"
+                   r"grafikkort|prosessor|hovedkort|harddisk|minne|bærbar|datamaskin|\bpc\b|monitor|nettverk|lagring|gaming|headset|lading|"
+                   r"powerbank|telt|sovepose|ryggsekk|friluft|outdoor|trening|sport|sminke|makeup|kosmetikk|skjønnhet|velvære")
+WHOLE = set()      # affiliate stores loaded without the category filter (e.g. {"proshop"} if the user wants all of it)
+
+
+def wanted(r, store):
+    """(keep the row?, dropped only for its category?) for an affiliate catalogue row."""
+    if r["ean"].startswith("98") or not r["stock"] or r["price"] < MIN_PRICE:  # 98...: synthetic key from the URL, no EAN
+        return False, False
+    ok = store in WHOLE or categorize(r["cat"], r["name"]) in OUR_CATS or bool(EXTRA.search(f"{r['cat']} {r['name']}".lower()))
+    return ok, not ok
+
+
 STORE_NAMES = {"elkjop": "Elkjøp", "netonnet": "NetOnNet", "xxl": "XXL", "kjell": "Kjell & Company",
                "sport1": "Sport 1", "aktivvinter": "AktivVinter"}  # feed file name -> shown name; others are capitalized
 
@@ -99,18 +119,81 @@ def read_feed(path):
                 el.clear()
 
 
+OFFER = """CREATE TABLE IF NOT EXISTS offer(ean TEXT, store TEXT, day TEXT, last TEXT, price REAL, old REAL, url TEXT, stock INT,
+                                          PRIMARY KEY(ean, store, day))"""
+
+
 def connect(path):
+    """offer holds runs: seen every day from `day` to `last` at the same price, before-price and stock (url: the latest one).
+    A missed day or any change starts a new run, so the days we saw a product stay known. The temp view `daily` gives one row
+    per product, store and day seen, as the table had before 2026-12-08."""
     db = sqlite3.connect(path)
-    db.executescript("""
+    db.executescript(f"""
       CREATE TABLE IF NOT EXISTS product(ean TEXT PRIMARY KEY, name TEXT, brand TEXT, cat TEXT, img TEXT);
-      CREATE TABLE IF NOT EXISTS offer(ean TEXT, store TEXT, day TEXT, price REAL, old REAL, url TEXT, stock INT,
-                                       PRIMARY KEY(ean, store, day));
+      {OFFER};
       CREATE TABLE IF NOT EXISTS loaded(day TEXT, store TEXT, PRIMARY KEY(day, store));""")
     cols = {c[1] for c in db.execute("PRAGMA table_info(product)")}
     for c in ("gtin", "mpn"):  # added 2026-12-05 for fotos_auto.py: real GTIN (also of a size variant) and maker's code
         if c not in cols:
             db.execute(f"ALTER TABLE product ADD COLUMN {c} TEXT DEFAULT ''")
+    if "last" not in {c[1] for c in db.execute("PRAGMA table_info(offer)")}:
+        migrate(db)
+    # shortcut: the calendar ends in 2060; extend it then.
+    db.executescript("""
+      CREATE TEMP TABLE IF NOT EXISTS cal(d TEXT PRIMARY KEY);
+      INSERT OR IGNORE INTO cal WITH RECURSIVE c(d) AS (SELECT '2020-01-01' UNION ALL SELECT date(d, '+1 day') FROM c WHERE d < '2060-12-31') SELECT d FROM c;
+      CREATE TEMP VIEW IF NOT EXISTS daily AS SELECT o.ean, o.store, c.d AS day, o.price, o.old, o.url, o.stock
+        FROM offer o CROSS JOIN cal c WHERE c.d BETWEEN o.day AND o.last;""")  # CROSS JOIN: offer first, so its primary key is used
     return db
+
+
+def migrate(db):
+    """One row per day (until 2026-12-08) -> runs. Stops (SystemExit) without changing anything if a single day would be lost."""
+    db.executescript(f"""BEGIN;
+      ALTER TABLE offer RENAME TO offer_daily;
+      {OFFER};
+      INSERT INTO offer
+        WITH g AS (SELECT *, julianday(day) - ROW_NUMBER() OVER (PARTITION BY ean, store, price, old, stock ORDER BY day) AS run FROM offer_daily),
+             u AS (SELECT *, LAST_VALUE(url) OVER (PARTITION BY ean, store, price, old, stock, run ORDER BY day
+                                                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS lurl FROM g)
+        SELECT ean, store, MIN(day), MAX(day), price, old, MAX(lurl), stock FROM u GROUP BY ean, store, price, old, stock, run;""")
+    before, after = db.execute("""SELECT (SELECT COUNT(*) FROM offer_daily),
+                                         (SELECT COALESCE(SUM(CAST(julianday(last) - julianday(day) AS INT) + 1), 0) FROM offer)""").fetchone()
+    if before != after:
+        db.rollback()
+        raise SystemExit(f"::error::migración de precios.db: {before} días antes y {after} después; no se cambia nada")
+    db.execute("DROP TABLE offer_daily")
+    db.commit()
+    db.execute("VACUUM")
+    print(f"precios.db pasada a intervalos: {before} filas diarias -> {db.execute('SELECT COUNT(*) FROM offer').fetchone()[0]} filas")
+
+
+def put(db, ean, store, day, price, old, url, stock):
+    """Record that the store sold the product at this price on this day: extends the run of the day before if nothing changed.
+    A day already recorded (a repeated line in a feed) is overwritten: the last line wins, as with the old daily rows."""
+    vals, key = (price, old, int(bool(stock))), (ean, store)
+    q = "SELECT day, last, price, old, stock, url FROM offer WHERE ean=? AND store=? AND "
+    rm = lambda d: db.execute("DELETE FROM offer WHERE ean=? AND store=? AND day=?", (*key, d))
+    add = lambda a, b, v, u: db.execute("INSERT INTO offer(ean, store, day, last, price, old, stock, url) VALUES(?,?,?,?,?,?,?,?)", (*key, a, b, *v, u))
+    cur = db.execute(q + "day<=? AND last>=?", (*key, day, day)).fetchone()
+    if cur:
+        if cur[2:5] == vals:
+            db.execute("UPDATE offer SET url=? WHERE ean=? AND store=? AND day=?", (url, *key, cur[0]))
+            return
+        rm(cur[0])  # split the run around this day
+        if cur[0] < day:
+            add(cur[0], shift(day, -1), cur[2:5], cur[5])
+        if cur[1] > day:
+            add(shift(day, 1), cur[1], cur[2:5], cur[5])
+    start, last = day, day
+    prev, nxt = db.execute(q + "last=?", (*key, shift(day, -1))).fetchone(), db.execute(q + "day=?", (*key, shift(day, 1))).fetchone()
+    if prev and prev[2:5] == vals:
+        start = prev[0]
+        rm(prev[0])
+    if nxt and nxt[2:5] == vals:
+        last, url = nxt[1], nxt[5]
+        rm(nxt[0])
+    add(start, last, vals, url)
 
 
 def ingest(db, feeds):
@@ -123,25 +206,34 @@ def ingest(db, feeds):
             # shortcut: a re-downloaded feed for an already loaded day is ignored; delete its `loaded` row to reload it.
             if f.suffix[1:].lower() not in FIELDS or db.execute("SELECT 1 FROM loaded WHERE day=? AND store=?", (day_dir.name, store)).fetchone():
                 continue
-            rows = 0
+            rows, out, cats = 0, 0, {}
             try:  # one broken feed (cut-off XML, bad encoding) must not stop the other stores
                 for raw in read_feed(f):
                     r = clean(raw)
                     if not r:
                         skipped += 1
                         continue
+                    if store in AFFILIATE:
+                        keep, by_cat = wanted(r, store)
+                        if not keep:
+                            out += 1
+                            if by_cat:
+                                cats[r["cat"]] = cats.get(r["cat"], 0) + 1
+                            continue
                     db.execute("""INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(:ean,:name,:brand,:cat,:img,:gtin,:mpn)
                                   ON CONFLICT(ean) DO UPDATE SET name=excluded.name, brand=excluded.brand, cat=excluded.cat,
                                   img=COALESCE(NULLIF(excluded.img,''), img), gtin=COALESCE(NULLIF(excluded.gtin,''), gtin),
                                   mpn=COALESCE(NULLIF(excluded.mpn,''), mpn)""", r)
-                    db.execute("INSERT OR REPLACE INTO offer VALUES(:ean,:store,:day,:price,:old,:url,:stock)",
-                               {**r, "store": store, "day": day_dir.name})
+                    put(db, r["ean"], store, day_dir.name, r["price"], r["old"], r["url"], r["stock"])
                     rows += 1
             except (ET.ParseError, csv.Error, UnicodeDecodeError) as e:
                 db.rollback()  # drop this file's half-loaded rows; earlier files are already committed
                 print(f"FALLO {day_dir.name}/{f.name}: {type(e).__name__} {e}", file=sys.stderr)
                 continue
-            if not rows:  # e.g. an HTML error page saved as .csv: don't mark the day loaded, so a fixed file can still go in
+            if store in AFFILIATE:  # a notice, so the counts show on the run's page without opening the log
+                top = ", ".join(f"{c or '(sin categoría)'} {n}" for c, n in sorted(cats.items(), key=lambda x: -x[1])[:8])
+                print(f"::notice title=Filtro {store} {day_dir.name}::entran {rows} de {rows + out}; fuera por categoría, las que más: {top or 'ninguna'}")
+            if not rows and not out:  # e.g. an HTML error page saved as .csv: don't mark the day loaded, so a fixed file can still go in
                 print(f"AVISO {day_dir.name}/{f.name}: ninguna fila válida, no se marca como cargado", file=sys.stderr)
                 continue
             added += rows
@@ -157,11 +249,11 @@ def shift(day, n):
 def presale_low(db, ean, store, day, need=PRESALE_DAYS):
     """Lowest price the store charged in the 30 days before the current sale started (the legal "førpris"), or None if we saw fewer than `need` of them."""
     start = day
-    for d, old in db.execute("SELECT day, old FROM offer WHERE ean=? AND store=? AND day<=? ORDER BY day DESC", (ean, store, day)):
+    for d, old in db.execute("SELECT day, old FROM daily WHERE ean=? AND store=? AND day<=? ORDER BY day DESC", (ean, store, day)):
         if old is None:
             break
         start = d
-    low, days = db.execute("SELECT MIN(price), COUNT(DISTINCT day) FROM offer WHERE ean=? AND store=? AND day>=? AND day<?",
+    low, days = db.execute("SELECT MIN(price), COUNT(DISTINCT day) FROM daily WHERE ean=? AND store=? AND day>=? AND day<?",
                            (ean, store, shift(start, -30), start)).fetchone()
     return low if days >= need and days else None  # a few days of history can't stand in for the legal 30-day low
 
@@ -182,15 +274,15 @@ def temp(pct, save, stores):
 
 def score(db, day=None, photos=None):
     """photos: {product url: [image urls]}; automatic deals with fewer than MIN_PHOTOS go to data["held"] instead of the page."""
-    day = day or db.execute("SELECT MAX(day) FROM offer").fetchone()[0] or dt.date.today().isoformat()  # empty db: empty page
+    day = day or db.execute("SELECT MAX(last) FROM offer").fetchone()[0] or dt.date.today().isoformat()  # empty db: empty page
     # shortcut: loads 90 days of daily best prices into memory; fine up to ~100k products, move to SQL window functions beyond that.
     hist = {}
-    for ean, d, best in db.execute("""SELECT ean, day, MIN(price) FROM offer WHERE stock=1 AND day>=? AND day<?
+    for ean, d, best in db.execute("""SELECT ean, day, MIN(price) FROM daily WHERE stock=1 AND day>=? AND day<?
                                       GROUP BY ean, day ORDER BY day""", (shift(day, -90), day)):
         hist.setdefault(ean, []).append((d, best))
     today = {}
     for row in db.execute("""SELECT o.ean, o.store, o.price, o.old, o.url, p.name, p.brand, p.cat, p.img, p.gtin, p.mpn
-                             FROM offer o JOIN product p USING(ean) WHERE o.day=? AND o.stock=1 ORDER BY o.price""", (day,)):
+                             FROM offer o JOIN product p USING(ean) WHERE o.day<=? AND o.last>=? AND o.stock=1 ORDER BY o.price""", (day, day)):
         today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img", "gtin", "mpn"], row)))
 
     deals, fakes, held, no_history = [], [], [], 0
@@ -210,8 +302,9 @@ def score(db, day=None, photos=None):
         forpris = False
         if not ref or round((ref - best["price"]) / ref * 100) < MIN_REAL or best["price"] > low30:
             # no history (or the sale itself fills it): trust the store's legal førpris, unless a lower price we saw before the sale contradicts it
-            seen = presale_low(db, ean, best["store"], day, need=1)
-            if not (best["store"] in FORPRIS and claimed is not None and claimed >= MIN_REAL and (seen is None or best["old"] <= seen * TOLERANCE)):
+            ok = best["store"] in FORPRIS and claimed is not None and claimed >= MIN_REAL
+            seen = presale_low(db, ean, best["store"], day, need=1) if ok else None  # only when it matters: big catalogues
+            if not (ok and (seen is None or best["old"] <= seen * TOLERANCE)):
                 continue
             ref, forpris = best["old"], True
         real = round((ref - best["price"]) / ref * 100)
@@ -225,7 +318,7 @@ def score(db, day=None, photos=None):
                       "forpris": forpris, "aff": urllib.parse.urlparse(best["url"]).hostname.removeprefix("www.").split(".")[0] != best["store"],
                       "claimed": claimed, "stores": [[shop(o["store"]), o["price"]] for o in offers],
                       "hist": [v for _, v in past[-60:]] + [best["price"]], "t": temp(real, ref - best["price"], len(offers)),
-                      "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM offer WHERE ean=? AND stock=1 AND day>? AND day<=?
+                      "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM daily WHERE ean=? AND stock=1 AND day>? AND day<=?
                                                                  GROUP BY day ORDER BY day""", (ean, shift(day, -365), day))]})
         deals[-1]["since"] = record_since(deals[-1]["series"], best["price"])
     deals.sort(key=lambda x: -x["t"])

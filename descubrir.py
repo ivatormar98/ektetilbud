@@ -4,7 +4,7 @@ Same manners as the prisvakt: robots.txt, our User-Agent, a pause between reques
 Rotation is slow on purpose: a product needs weeks of price history before it can be a deal, so nothing is dropped before
 MIN_AGE days, nothing that moved in price lately, and nothing that is a hand-picked deal; at most MAX_SWAP changes per shop a week.
 Usage: python descubrir.py"""
-import csv, datetime as dt, json, re, sqlite3, sys, time, urllib.error
+import csv, datetime as dt, json, re, sys, time, urllib.error
 import pipeline as p
 import prisvakt as v
 
@@ -73,9 +73,9 @@ def main():
         rows = [dict(r) for r in csv.DictReader(f) if (r.get("url") or "").startswith("https://")]
     info = {}
     if v.DB.exists():
-        db = sqlite3.connect(v.DB)
+        db = p.connect(v.DB)  # also turns an old daily-rows copy into runs
         first = dict(db.execute("SELECT url, MIN(day) FROM offer GROUP BY url"))
-        moves = dict(db.execute("SELECT url, COUNT(DISTINCT price) FROM offer WHERE day >= ? GROUP BY url",
+        moves = dict(db.execute("SELECT url, COUNT(DISTINCT price) FROM daily WHERE day >= ? GROUP BY url",
                                 ((today - dt.timedelta(days=QUIET)).isoformat(),)))
         info = {u: (dt.date.fromisoformat(d), moves.get(u, 0)) for u, d in first.items()}
     with open(p.HERE / "chollos.csv", encoding="utf-8-sig", newline="") as f:

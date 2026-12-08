@@ -46,7 +46,7 @@ jobs:
           else
             echo "::error::$out"; exit 1
           fi
-          python -c "import sqlite3; print('precios.db:', sqlite3.connect('precios.db').execute('SELECT count(*) FROM offer').fetchone()[0], 'precios')"
+          python -c "import os, sqlite3; print('::notice title=precios.db al empezar::', round(os.path.getsize('precios.db') / 1e6, 1), 'MB,', sqlite3.connect('precios.db').execute('SELECT count(*) FROM offer').fetchone()[0], 'filas')"
         env:
           GH_TOKEN: ${{ github.token }}
           DB_KEY: ${{ secrets.DB_KEY }}
@@ -89,7 +89,7 @@ jobs:
           gzip -c precios.db | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:DB_KEY -out "$f"
           gh release view prishistorikk >/dev/null 2>&1 || gh release create prishistorikk --prerelease --title "Prishistorikk" --notes "precios.db, kryptert. Brukes bare av workflowen «Oppdater tilbud»."
           gh release upload prishistorikk "$f"
-          ls -l "$f"
+          echo "::notice title=precios.db al guardar::$(du -m precios.db | cut -f1) MB ($(du -m "$f" | cut -f1) MB comprimida y cifrada)"
           gh release view prishistorikk --json assets -q '.assets[].name' | grep '^precios-.*\.db\.gz\.enc$' | sort | head -n -14 | xargs -r -n1 gh release delete-asset prishistorikk -y
         env:
           GH_TOKEN: ${{ github.token }}
