@@ -46,6 +46,7 @@ def test_clean_rejects_bad_rows():
         assert p.clean({**ok, **bad}) is None, bad
     assert p.clean({**ok, "old": "999"})["old"] is None, "a 'before' price below the price is ignored"
     assert p.clean({**ok, "img": "http://insecure"})["img"] == ""
+    assert p.clean({**ok, "stock": "in_stock"})["stock"] and not p.clean({**ok, "stock": "out_of_stock"})["stock"], "Proshop/Carls write in_stock"
 
 
 def test_build_keeps_data_inside_script():

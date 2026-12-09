@@ -100,7 +100,7 @@ def clean(raw):
     gtin = re.sub(r"\D", "", raw.get("gtin") or "")
     return {"ean": ean.zfill(13), "name": name, "brand": (raw.get("brand") or "").strip()[:80], "cat": (raw.get("cat") or "").strip()[:120],
             "img": img if img.startswith("https://") else "", "price": price, "old": old if old and old > price else None, "url": url,
-            "stock": (s := str(raw.get("stock", "")).strip().lower()) in {"yes", "true", "in stock", "instock", "ja"} or (s.isdigit() and int(s) > 0),
+            "stock": (s := str(raw.get("stock", "")).strip().lower().replace("_", " ")) in {"yes", "true", "in stock", "instock", "ja"} or (s.isdigit() and int(s) > 0),
             "gtin": gtin if 8 <= len(gtin) <= 14 else "", "mpn": (raw.get("mpn") or "").strip()[:60]}
 
 
