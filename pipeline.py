@@ -15,7 +15,8 @@ EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many d
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
 FORPRIS = {"power", "kjell", "xxl"}  # shops whose advertised "before" price is the legal førpris (lowest of the 30 days before
                                      #   the sale, prisopplysningsforskriften § 9a), as their own pages say (checked 2026-12-05). Lyko's is a "without combo" price.
-MIN_PHOTOS = 3     # an automatic deal is only published with this many photos (fotos_auto.csv); without them it waits in fotos_pendientes.csv
+MIN_PHOTOS = 3     # an automatic deal is only published with this many photos (fotos_auto.csv); without them it waits in fotos_pendientes.csv,
+                   # except affiliate catalogue deals, which go out with the catalogue's one official photo (see score())
 PRESALE_DAYS = 25  # days we must have seen in the 30 days before a sale before calling its "before" price fake (allows a few missed runs)
 
 # shortcut: column names as documented by Adtraction (XML) and Awin (CSV); check them against your first real feed.
@@ -312,7 +313,11 @@ def score(db, day=None, photos=None):
         if len(imgs) < MIN_PHOTOS:
             held.append({"url": best["url"], "name": best["name"], "store": shop(best["store"]), "real": real, "brand": best["brand"],
                          "ean": best["gtin"] or ("" if ean.startswith("98") else ean), "mpn": best["mpn"]})  # 98...: synthetic key, not a GTIN
-            continue
+            if not (best["store"] in AFFILIATE and best["img"]):
+                continue
+            # user's decision 2026-12-11: an affiliate catalogue deal goes out with the catalogue's official photo, shown from the
+            # store's own URL as Partner-ads asks (never saved or cached); it stays in `held` so fotos_auto.py can still find 3
+            imgs = [best["img"]]
         deals.append({"name": best["name"], "brand": best["brand"], "cat": categorize(best["cat"], best["name"]), "img": imgs[0], "imgs": imgs,
                       "price": best["price"], "store": shop(best["store"]), "url": best["url"], "real": real, "ref": round(ref),
                       "forpris": forpris, "aff": urllib.parse.urlparse(best["url"]).hostname.removeprefix("www.").split(".")[0] != best["store"],
@@ -907,7 +912,7 @@ def main():
     site_files(data, Path(out).parent, HERE / "tilbud_sider.csv")
     print(f"cargadas {added} filas nuevas ({skipped} descartadas por inválidas) | día {data['day']}: {data['products']} productos en "
           f"{len(data['stores'])} tiendas -> {len(data['deals'])} chollos reales, {len(data['fakes'])} descuentos falsos, "
-          f"{data['no_history']} sin historial suficiente, {len(data['held'])} esperando fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
+          f"{data['no_history']} sin historial suficiente, {len(data['held'])} sin 3 fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
 
 
 if __name__ == "__main__":

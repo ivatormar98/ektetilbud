@@ -313,6 +313,17 @@ def test_forpris_deals():
     assert p.score(db)["held"][0]["url"] == "https://www.power.no/1", "same deal without photos waits"
 
 
+def test_affiliate_deal_with_catalogue_photo():
+    db = p.connect(":memory:")
+    for ean, store, img in [("1", "proshop", "https://www.proshop.no/Images/1.jpg"), ("2", "power", "https://www.power.no/2.jpg")]:
+        db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,?,'','TV',?)", (ean, f"P{ean}", img))
+        for i in range(16):  # 15 days at 2000, then 1500 today: a 25 % deal in both shops
+            p.put(db, ean, store, (dt.date(2026, 12, 1) + dt.timedelta(days=i)).isoformat(), 2000 if i < 15 else 1500, None, f"https://www.{store}.no/{ean}", True)
+    r = p.score(db)
+    assert [(d["name"], d["imgs"], d["img"]) for d in r["deals"]] == [("P1", ["https://www.proshop.no/Images/1.jpg"], "https://www.proshop.no/Images/1.jpg")], r["deals"]
+    assert sorted(h["name"] for h in r["held"]) == ["P1", "P2"], "the affiliate deal still asks fotos_auto.py for 3 photos; the other one waits"
+
+
 def test_fotos_auto():
     import fotos_auto as fa
     from PIL import Image, ImageDraw
@@ -557,6 +568,7 @@ if __name__ == "__main__":
     test_fresh_until()
     test_descubrir_plan()
     test_forpris_deals()
+    test_affiliate_deal_with_catalogue_photo()
     test_fotos_auto()
     test_site_files_pages_sitemap_feed()
     test_record_since_and_store_table()
