@@ -25,7 +25,7 @@ Columnas: `fecha` (AAAA-MM-DD), `producto`, `tienda`, `enlace` (https), `precio`
 
 Apunta solo lo que hayas comprobado tú: eres responsable de lo que publicas como redacción.
 
-**Solo tiendas que se comprueban solas** (desde el 1-12-2026). `nuevo_chollo.py` no guarda chollos de Elkjøp, NetOnNet, Biltema ni Komplett: bloquean bots y nadie se enteraría de cuándo acaba la oferta. Volverán cuando llegue su catálogo de afiliado o la API de Prisjakt.
+**Solo tiendas que se comprueban solas** (desde el 1-12-2026). `nuevo_chollo.py` no guarda chollos de Elkjøp, NetOnNet, Biltema, Komplett ni XXL: bloquean bots y nadie se enteraría de cuándo acaba la oferta. Volverán cuando llegue su catálogo de afiliado o la API de Prisjakt.
 
 ## Fotos
 
@@ -56,9 +56,9 @@ La ficha dibuja el precio más bajo de cada día, hasta un año atrás, con vist
 `prisvakt.py` lee cada mañana el precio de los productos de `prisvakt.csv` (una URL por línea) directamente de la ficha de la tienda, a partir de sus datos schema.org. Lo guarda como un catálogo más en `feeds/<día>/<tienda>.csv`, y `pipeline.py` lo mete en `precios.db`. Con 14 días de historial salen solos los chollos; con 30 días, los descuentos falsos.
 
 - **Respeta a las tiendas:** cumple `robots.txt`, se identifica como EktetilbudBot, espera 5 s entre peticiones, lee cada tienda una vez al día y para si la tienda responde 403/429.
-- **Tiendas permitidas (condiciones revisadas el 29-11-2026):** Power, Zalando, XXL, Kjell & Company, Jula, Intersport, Sport 1, Outnorth y Lyko.
+- **Tiendas permitidas (condiciones revisadas el 29-11-2026):** Power, Zalando, Kjell & Company, Jula, Intersport, Sport 1, Outnorth y Lyko.
 - **No añadir nunca:**
-  - Elkjøp, NetOnNet, Biltema y Komplett, porque bloquean bots;
+  - Elkjøp, NetOnNet, Biltema y Komplett, porque bloquean bots, y XXL, que desde el 11-12-2026 bloquea los servidores de GitHub;
   - Fjellsport, Clas Ohlson, Kicks e IKEA, porque sus condiciones prohíben copiar la información de producto.
 - **Qué no se guarda:** ni fotos ni descripciones de las tiendas. Solo el nombre, la marca, el precio, el precio tachado si lo hay, el EAN, la referencia del fabricante (`mpn`) y el stock. Los productos con tallas se guardan con una clave sintética por URL (empieza por 98), pero también con el GTIN real de una de sus tallas (columna `product_GTIN`), que es lo que usa `fotos_auto.py`.
 - **Tamaño de la lista:** unos 25 productos por tienda. Una selección pequeña, no el catálogo entero (derecho sui generis de bases de datos de la UE).

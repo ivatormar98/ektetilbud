@@ -1,7 +1,7 @@
 """Prisvakt: read today's price of every product in prisvakt.csv from its own shop page (schema.org Product data)
 and save one catalog per shop in feeds/<YYYY-MM-DD>/<shop>.csv (Awin columns), so pipeline.py loads it like an affiliate feed.
 Polite on purpose: obeys robots.txt, identifies itself, waits between requests, and runs each shop once a day.
-Only shops that allow it go in the list; Elkjøp, NetOnNet, Biltema and Komplett block bots, so never add them.
+Only shops that allow it go in the list; Elkjøp, NetOnNet, Biltema and Komplett block bots, and XXL blocks GitHub's servers, so never add them.
 Usage: python prisvakt.py"""
 import csv, datetime as dt, gzip, hashlib, json, re, sqlite3, sys, time, urllib.error, urllib.request, urllib.robotparser
 from html import unescape
@@ -11,7 +11,7 @@ HERE = Path(__file__).parent
 LIST, DB = HERE / "prisvakt.csv", HERE / "precios.db"
 UA = "Mozilla/5.0 (compatible; EktetilbudBot/1.0; +https://ektetilbud.no/om)"
 PAUSE = 5  # seconds between requests; Zalando answered 429 after ~30 requests at 2.5 s
-BLOCKED = {"elkjop", "netonnet", "biltema", "komplett"}
+BLOCKED = {"elkjop", "netonnet", "biltema", "komplett", "xxl"}  # XXL: 403 to GitHub's servers since 2026-12-11
 COLS = ["ean", "product_name", "brand_name", "merchant_category", "merchant_image_url", "search_price", "product_price_old",
         "aw_deep_link", "in_stock", "currency", "product_GTIN", "mpn"]  # last two: the real GTIN (even one size's) and maker's code, for fotos_auto.py
 

@@ -642,7 +642,7 @@ def stores_page(live, fakes, counts):
     body = ('<p>Dette er butikkene der vi leser prisene selv hver dag. «Førpris» betyr at vi har sjekket at den overstrøkne prisen er den lovpålagte førprisen; '
             'ellers regner vi bare ut fra prisene vi har registrert.</p>\n<table class="hist"><thead><tr><th scope="col">Butikk</th><th scope="col">Ekte tilbud</th>'
             '<th scope="col">Falske rabatter</th><th scope="col">Vi regner fra</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table>\n'
-            '<p class="small">Elkjøp, NetOnNet, Biltema og Komplett stenger ute automatiske besøk. Tilbud derfra sjekker vi for hånd.</p>')
+            '<p class="small">Elkjøp, NetOnNet, Biltema, Komplett og XXL stenger ute automatiske besøk. Tilbud derfra sjekker vi for hånd.</p>')
     return side_page("/butikker", "Butikkene vi sjekker", "Norske nettbutikker der Ektetilbud sjekker prisene hver dag: ekte tilbud og falske rabatter per butikk.",
                      "Butikker", "Butikkene vi sjekker hver dag", "Hvor mange ekte tilbud og falske rabatter vi finner hos hver butikk i dag.", body)
 
