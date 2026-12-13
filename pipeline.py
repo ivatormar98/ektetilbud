@@ -525,9 +525,9 @@ def slug(d):
     return slugify(f"{d['name']}-{d['store']}")[:90]
 
 
-# The shops prisvakt reads: page slug -> (shown name, host in prisvakt.csv, how its crossed-out price works).
+# The shops prisvakt reads (XXL left 2026-12-13: it answers 403 to GitHub's servers, even for robots.txt): page slug -> (shown name, host in prisvakt.csv, how its crossed-out price works).
 # "forpris": checked on its own product pages to be the legal førpris (FORPRIS); "combo": Lyko's is the price without Combo Deal.
-STORE_PAGES = {"power": ("Power", "power.no", "forpris"), "xxl": ("XXL", "xxl.no", "forpris"), "kjell": ("Kjell & Company", "kjell.com", "forpris"),
+STORE_PAGES = {"power": ("Power", "power.no", "forpris"), "kjell": ("Kjell & Company", "kjell.com", "forpris"),
                "zalando": ("Zalando", "zalando.no", ""), "intersport": ("Intersport", "intersport.no", ""), "sport-1": ("Sport 1", "sport1.no", ""),
                "jula": ("Jula", "jula.no", ""), "outnorth": ("Outnorth", "outnorth.com", ""), "lyko": ("Lyko", "lyko.com", "combo")}
 STORE_RULE = {

@@ -17,8 +17,6 @@ SOURCES = {     # listing pages read as plain HTML, and the shape of a product U
     "power": {"api": "https://www.power.no/api/v2/recs/home?userId=ektetilbud", "base": "https://www.power.no"},  # robots.txt allows /api/
     "zalando": {"pages": ["https://www.zalando.no/salg/", "https://www.zalando.no/herresko/", "https://www.zalando.no/damesko/"],
                 "pattern": r"/[a-z0-9-]+-[a-z0-9]{9}-[a-z0-9]{3}\.html"},
-    "xxl": {"pages": ["https://www.xxl.no/kampanje", "https://www.xxl.no/herre/c/9100000", "https://www.xxl.no/dame/c/9200000"],
-            "pattern": r"/[a-z0-9-]+/p/\d+_\d+_Style"},
     "jula": {"pages": ["https://www.jula.no/"], "pattern": r"/catalog/[a-z0-9/-]+-\d{6}/"},
     "intersport": {"pages": ["https://www.intersport.no/"], "pattern": r"/[a-z0-9]+(?:-[a-z0-9]+){4,}(?=[\"'?#])"},
     "sport1": {"pages": ["https://www.sport1.no/"], "pattern": r"/[a-z0-9]+(?:-[a-z0-9]+){3,}-\d{5,}(?=[\"'?#])"},

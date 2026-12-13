@@ -430,16 +430,16 @@ def test_site_files_pages_sitemap_feed():
     assert "gammel" not in (root / "sitemap.xml").read_text() and "kaffe-script-aeble-power" in (root / "sitemap.xml").read_text()
     ET.fromstring((root / "feed.xml").read_text(encoding="utf-8"))  # valid XML
     assert "Gammel" not in (root / "feed.xml").read_text(encoding="utf-8")
-    # store pages: Power has live deals and XXL a fake discount -> indexed and in the sitemap; Kjell has neither -> noindex and left out
-    fake = {"name": "Falsk < TV", "store": "XXL", "price": 900, "old": 1500, "claimed": 40, "low": 950, "real": 5, "url": "https://xxl.no/y"}
+    # store pages: Power has live deals and Zalando a fake discount -> indexed and in the sitemap; Kjell has neither -> noindex and left out
+    fake = {"name": "Falsk < TV", "store": "Zalando", "price": 900, "old": 1500, "claimed": 40, "low": 950, "real": 5, "url": "https://zalando.no/y"}
     pv = root / "pv.csv"; pv.write_text("url,categoria,desde\nhttps://www.power.no/a,,\nhttps://www.power.no/b,,\n", encoding="utf-8")
     p.site_files({"day": "2026-12-05", "deals": [live, other], "fakes": [fake]}, root, None, pv)
-    power, xxl, kjell = ((root / "butikk" / f"{k}.html").read_text(encoding="utf-8") for k in ("power", "xxl", "kjell"))
+    power, zal, kjell = ((root / "butikk" / f"{k}.html").read_text(encoding="utf-8") for k in ("power", "zalando", "kjell"))
     assert "noindex" not in power and "/tilbud/annen-power" in power and "på 2 utvalgte produkter" in power and "førpris" in power
-    assert "noindex" not in xxl and "Falsk &lt; TV" in xxl and "Ekte rabatt: 5 %" in xxl  # a fake discount is reason enough to index
+    assert "noindex" not in zal and "Falsk &lt; TV" in zal and "Ekte rabatt: 5 %" in zal  # a fake discount is reason enough to index
     assert "noindex" in kjell and "Ingen akkurat nå" in kjell
     sm = (root / "sitemap.xml").read_text()
-    assert "/butikk/power<" in sm and "/butikk/xxl<" in sm and "/butikk/kjell<" not in sm and "/butikker<" in sm
+    assert "/butikk/power<" in sm and "/butikk/zalando<" in sm and "/butikk/xxl<" not in sm and "/butikk/kjell<" not in sm and "/butikker<" in sm
     assert '<a href="/butikk/power">Power</a></td><td>2</td><td>0</td>' in (root / "butikker.html").read_text(encoding="utf-8")
     assert "/butikk/power" in (root / "tilbud" / "annen-power.html").read_text(encoding="utf-8")
     kitchen = (root / "feed" / "kjokken.xml").read_text(encoding="utf-8"); ET.fromstring(kitchen)
