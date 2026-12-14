@@ -13,8 +13,10 @@ FRESH_DAYS = 3     # a hand-picked deal stays live only this many days after som
 MAX_EXTEND = 30    # a deal whose price still holds after its end date is extended day by day, at most this many days
 EXPIRED_DAYS = 14  # hand-picked deals stay on the page, greyed out, this many days after their end date
 TOLERANCE = 1.01   # "before" price may be 1 % above the 30-day low (rounding) before we call it fake
-FORPRIS = {"power", "kjell", "xxl"}  # shops whose advertised "before" price is the legal førpris (lowest of the 30 days before
+FORPRIS = {"power", "kjell", "xxl", "proshop"}  # shops whose advertised "before" price is the legal førpris (lowest of the 30 days before
                                      #   the sale, prisopplysningsforskriften § 9a), as their own pages say (checked 2026-12-05). Lyko's is a "without combo" price.
+                                     #   Proshop (owner's decision, 2026-12-14): its pages say «Ord. pris», not «laveste pris 30 dager»; recheck with 30 days of its feed (~2027-01-10).
+FORPRIS_SEEN = {"proshop"}  # owner's decision 2026-12-14: automatic Proshop deals only once we saw its price before the sale
 MIN_PHOTOS = 3     # an automatic deal is only published with this many photos (fotos_auto.csv); without them it waits in fotos_pendientes.csv,
                    # except affiliate catalogue deals, which go out with the catalogue's one official photo (see score())
 PRESALE_DAYS = 25  # days we must have seen in the 30 days before a sale before calling its "before" price fake (allows a few missed runs)
@@ -305,7 +307,9 @@ def score(db, day=None, photos=None):
             # no history (or the sale itself fills it): trust the store's legal førpris, unless a lower price we saw before the sale contradicts it
             ok = best["store"] in FORPRIS and claimed is not None and claimed >= MIN_REAL
             seen = presale_low(db, ean, best["store"], day, need=1) if ok else None  # only when it matters: big catalogues
-            if not (ok and (seen is None or best["old"] <= seen * TOLERANCE)):
+            # FORPRIS_SEEN: a shop we don't fully trust yet needs a pre-sale price we saw ourselves, not just its word
+            trusted = best["old"] <= seen * TOLERANCE if seen is not None else best["store"] not in FORPRIS_SEEN
+            if not (ok and trusted):
                 continue
             ref, forpris = best["old"], True
         real = round((ref - best["price"]) / ref * 100)

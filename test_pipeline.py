@@ -307,10 +307,14 @@ def test_forpris_deals():
     add("2", "lyko", "2026-12-05", 34, 49)            # Lyko's strikethrough isn't a førpris
     add("3", "xxl", "2026-12-04", 900, None); add("3", "xxl", "2026-12-05", 950, 1290)  # we saw 900 before the "sale": contradicted
     add("4", "kjell", "2026-12-05", 950, 1000)        # only 5 % off
-    photos = {f"https://www.{s}.no/{e}": three for e, s in [("1", "power"), ("2", "lyko"), ("3", "xxl"), ("4", "kjell")]}
+    add("5", "proshop", "2026-12-04", 990, 1490); add("5", "proshop", "2026-12-05", 990, 1490)  # Proshop: sale all along, never saw its pre-sale price
+    photos = {f"https://www.{s}.no/{e}": three for e, s in [("1", "power"), ("2", "lyko"), ("3", "xxl"), ("4", "kjell"), ("5", "proshop")]}
     r = p.score(db, photos=photos)
     assert [(d["name"], d["ref"], d["real"], d["forpris"], d["aff"]) for d in r["deals"]] == [("P1", 14990, 33, True, False)], r["deals"]
     assert p.score(db)["held"][0]["url"] == "https://www.power.no/1", "same deal without photos waits"
+    add("6", "proshop", "2026-12-04", 1490, None); add("6", "proshop", "2026-12-05", 990, 1490)  # Proshop with its pre-sale price seen: passes
+    photos["https://www.proshop.no/6"] = three
+    assert sorted(d["name"] for d in p.score(db, photos=photos)["deals"]) == ["P1", "P6"], "P5 waits: Proshop needs a pre-sale price we saw"
 
 
 def test_affiliate_deal_with_catalogue_photo():
