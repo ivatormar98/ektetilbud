@@ -269,6 +269,20 @@ def test_follow_deal_checks():
             {"fecha": "2026-11-28", "hasta": "2026-11-30", "producto": "B", "tienda": "Power", "enlace": "https://power.no/b"},
             {"fecha": "2026-10-01", "hasta": "2026-10-03", "producto": "C", "tienda": "Power", "enlace": "https://power.no/c"}]
     assert [r["producto"] for r in seguimiento.due(rows, D("2026-12-01"), {("B", "Power")})] == ["A"]  # B done today, C long over
+    link = "https://www.partner-ads.com/no/klikbanner.php?partnerid=58272&bannerid=68769&htmlurl=https://www.proshop.no/Skjerm/x/1"
+    assert seguimiento.shop_url(link) == "https://www.proshop.no/Skjerm/x/1" and seguimiento.shop_url("https://power.no/a") == "https://power.no/a"
+    feed = """<?xml version="1.0" encoding="iso-8859-1"?><produkter>
+<produkt><produktnavn>Skjerm</produktnavn><ean>8806099163648</ean><nypris>6690.00</nypris><glpris>10990.00</glpris><lagerantall>in_stock</lagerantall>
+<vareurl>https://www.partner-ads.com/no/klikbanner.php?bannerid=68769&amp;partnerid=58272&amp;htmlurl=https://www.proshop.no/Skjerm/x/1</vareurl></produkt>
+<produkt><produktnavn>Annen</produktnavn><ean>8806099163655</ean><nypris>100.00</nypris><glpris>100.00</glpris><lagerantall>in_stock</lagerantall>
+<vareurl>https://www.partner-ads.com/no/klikbanner.php?bannerid=68769&amp;htmlurl=https://www.proshop.no/Skjerm/x/2</vareurl></produkt></produkter>"""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "proshop.xml").write_bytes(feed.encode("iso-8859-1"))
+        (Path(tmp) / "carls.xml").write_text("<produkter><produkt>", encoding="utf-8")  # cut-off feed: a warning, not a crash
+        got = seguimiento.from_feed(tmp, "proshop", {"https://www.proshop.no/Skjerm/x/1"})
+        assert list(got) == ["https://www.proshop.no/Skjerm/x/1"] and got["https://www.proshop.no/Skjerm/x/1"]["price"] == 6690 and got["https://www.proshop.no/Skjerm/x/1"]["stock"]
+        assert seguimiento.from_feed(tmp, "carls", {"x"}) is None and seguimiento.from_feed(tmp, "power", {"x"}) is None  # broken / no feed
+        assert seguimiento.from_feed(tmp, "proshop", {"https://www.proshop.no/gone"}) == {}  # feed read, product gone: the deal ends
 
 
 def test_fresh_until():

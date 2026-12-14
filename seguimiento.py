@@ -2,14 +2,36 @@
 prisvakt's rules (only shops that allow it, robots.txt, our User-Agent, a pause between requests, once a day).
 Writes seguimiento.csv (fecha,producto,tienda,precio,stock) and adds today's price to precios_vistos.csv for the sheet's chart.
 pipeline.editor() then ends a deal early if its price went up or it sold out, and extends it while the price holds.
+Shops with an affiliate feed (feeds/<today>/<shop>.*) are read from the feed instead: Proshop's pages sit behind Cloudflare.
 Elkjøp, NetOnNet and the other blocked shops are never read: their deals still end on their `hasta` date.
 Usage: python seguimiento.py"""
-import csv, datetime as dt, sys, time, urllib.error
+import csv, datetime as dt, sys, time, urllib.error, urllib.parse
+from pathlib import Path
 import pipeline as p
 import prisvakt as v
 from precio import LOG, log_price
 
 TRACK = p.HERE / "seguimiento.csv"
+
+
+def shop_url(link):
+    """The shop's own page behind a Partner-ads deep link (never open our own affiliate link: it would count as a click)."""
+    return urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("htmlurl", [link])[0]
+
+
+def from_feed(folder, shop, need):
+    """Rows for the URLs in `need` from the shop's affiliate feed in `folder` (feeds/<day>/<shop>.*), keyed by the shop's own URL:
+    how we follow a shop whose pages sit behind a bot wall (Proshop's Cloudflare). None if the shop has no feed today or it is broken."""
+    out, files = {}, list(Path(folder).glob(f"{shop}.*"))
+    for f in files:
+        try:
+            for raw in p.read_feed(f):
+                if (r := p.clean(raw)) and shop_url(r["url"]) in need:
+                    out[shop_url(r["url"])] = r
+        except (p.ET.ParseError, csv.Error, UnicodeDecodeError, KeyError) as e:
+            print(f"::warning title=Seguimiento::catálogo {f.name} ilegible: {e}")
+            return None
+    return out if files else None
 
 
 def due(rows, today, checked):
@@ -35,29 +57,38 @@ def main():
     if TRACK.exists():
         with open(TRACK, encoding="utf-8-sig", newline="") as f:
             checked = {(r["producto"], r["tienda"]) for r in csv.DictReader(f) if r["fecha"] == today.isoformat()}
-    robots = {}
+    robots, feeds = {}, {}
+    todo = due(rows, today, checked)
+    need = {shop_url(r["enlace"]) for r in todo}
     new = TRACK.exists() is False
     with open(TRACK, "a", encoding="utf-8", newline="") as out:
         w = csv.writer(out, lineterminator="\n")
         if new:
             w.writerow(["fecha", "producto", "tienda", "precio", "stock"])
-        for r in due(rows, today, checked):
-            shop, url = v.shop_of(r["enlace"]), r["enlace"]
-            if shop in v.BLOCKED:
+        for r in todo:
+            url = shop_url(r["enlace"])
+            shop = v.shop_of(url)
+            if shop not in feeds:
+                feeds[shop] = from_feed(p.HERE / "feeds" / today.isoformat(), shop, need)
+            got = feeds[shop].get(url) if feeds[shop] is not None else None
+            if feeds[shop] is not None and not got:  # gone from today's feed: no longer sold, the deal ends
+                got = {"price": r["precio"], "stock": False}
+            if not got and shop in v.BLOCKED:
                 print(f"sin comprobar (la tienda bloquea bots): {r['producto'][:50]}")
                 continue
-            if shop not in robots:
-                robots[shop] = v.robots_for(url)
-            parser, why = robots[shop]
-            if not parser or not parser.can_fetch(v.UA, url):
-                print(f"sin comprobar ({why or 'robots.txt no lo permite'}): {r['producto'][:50]}")
-                continue
-            time.sleep(v.PAUSE)
-            try:
-                got = v.product_from_html(v.fetch(url))
-            except (urllib.error.URLError, TimeoutError, OSError) as e:
-                print(f"::warning title=Seguimiento::{r['producto'][:50]}: {e}")
-                continue
+            if not got:
+                if shop not in robots:
+                    robots[shop] = v.robots_for(url)
+                parser, why = robots[shop]
+                if not parser or not parser.can_fetch(v.UA, url):
+                    print(f"sin comprobar ({why or 'robots.txt no lo permite'}): {r['producto'][:50]}")
+                    continue
+                time.sleep(v.PAUSE)
+                try:
+                    got = v.product_from_html(v.fetch(url))
+                except (urllib.error.URLError, TimeoutError, OSError) as e:
+                    print(f"::warning title=Seguimiento::{r['producto'][:50]}: {e}")
+                    continue
             if not got:
                 print(f"::warning title=Seguimiento::{r['producto'][:50]}: la página no da un precio legible")
                 continue
