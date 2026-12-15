@@ -31,7 +31,7 @@
   --bg:#f3f8f4;--card:#fff;--raised:#e7efe9;--media:#fff;--panel:#fff;
   --ink:#0c2514;--ink2:#46584a;--mute:#5f6d62;--line:rgba(12,37,20,.08);--line2:rgba(12,37,20,.14);
   --tag:#bdf226;--tag-h:#cbf959;--tag-ink:#0c2a1b;--tag-text:#4d7002;
-  --good:#27762f;--bad:#cc2827;--focus:#0c2514;
+  --good:#27762f;--bad:#cc2827;--focus:#0c2514;--mark:rgba(189,242,38,.75);--scan:#27762f;
   --hero:#0c1f15;--hero2:#142619;--hero-ink:#edf4ee;--hero-ink2:#afbfb3;--hero-line:rgba(237,244,238,.1);--hero-bad:#f66d67;
   --shadow:0 1px 2px rgba(0,0,0,.05);--lift:0 8px 24px rgba(12,37,20,.08);
   --ease:cubic-bezier(.22,1,.36,1);
@@ -39,13 +39,13 @@
 @media (prefers-color-scheme:dark){:root:not(:has(> head > meta[name="color-scheme"][content="light"])){
   --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;--panel:#172119;
   --ink:#eaf0eb;--ink2:#aebcb1;--mute:#89968c;--line:rgba(237,244,238,.08);--line2:rgba(237,244,238,.14);
-  --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;
+  --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;--mark:rgba(189,242,38,.35);--scan:#bdf226;
   --hero:#010803;--hero2:#0e1610;--shadow:none;--lift:none;
 }}
 :root:has(> head > meta[name="color-scheme"][content="dark"]){
   --bg:#070d08;--card:#0e1610;--raised:#172119;--media:#f4f5f7;--panel:#172119;
   --ink:#eaf0eb;--ink2:#aebcb1;--mute:#89968c;--line:rgba(237,244,238,.08);--line2:rgba(237,244,238,.14);
-  --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;
+  --tag-text:#bdf226;--good:#9ada5e;--bad:#f3625d;--focus:#bdf226;--mark:rgba(189,242,38,.35);--scan:#bdf226;
   --hero:#010803;--hero2:#0e1610;--shadow:none;--lift:none;
 }
 *{box-sizing:border-box}
@@ -103,10 +103,23 @@ select{height:32px;font:inherit;font-size:14px;padding:0 8px;border-radius:8px;b
 .grid>p{grid-column:1/-1;max-width:40rem;color:var(--ink2);margin:0}
 .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;box-shadow:var(--shadow);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
 @media (hover:hover){.card:hover{border-color:var(--line2);box-shadow:var(--lift)}}
-/* lime neon ring on the card you point at or tab to (user's choice, 15-12); ended deals keep the plain hover */
-.card{--neon-bg:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,var(--tag),var(--good) 50%,var(--tag)) border-box;--neon-glow:0 0 0 1px color-mix(in srgb,var(--tag) 50%,transparent),0 0 14px color-mix(in srgb,var(--tag) 45%,transparent),0 0 6px color-mix(in srgb,var(--good) 35%,transparent)}  /* palette greens only; 14px blur stays inside the 16px grid gap; --good keeps it visible on the light theme */
-@media (hover:hover){.card:not(.expired):hover{border-color:transparent;background:var(--neon-bg);box-shadow:var(--neon-glow)}}
-.card:not(.expired):has(:focus-visible){border-color:transparent;background:var(--neon-bg);box-shadow:var(--neon-glow)}
+/* "price checked" hover (user's choice, 15-12): a lime scan line sweeps the photo once, the price gets a highlighter stroke,
+   the photo leans in and the tag swings; keyboard focus gets the static part. Ended deals keep the plain hover. */
+.card .price{padding:0 2px;margin:0 -2px;background:linear-gradient(var(--mark),var(--mark)) 0 88%/0 40% no-repeat;transition:background-size .3s var(--ease)}
+.card .media img{transition:scale .3s var(--ease)}
+.card .tag{transform-origin:0 50%;transition:rotate .3s var(--ease),translate .3s var(--ease)}
+.card .media::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--tag);box-shadow:0 0 10px 2px color-mix(in srgb,var(--tag) 70%,transparent);opacity:0;pointer-events:none}
+.card:not(.expired):has(:focus-visible){border-color:var(--scan)}
+.card:not(.expired):has(:focus-visible) .price{background-size:100% 40%}
+@media (hover:hover){
+  .card:not(.expired):hover{border-color:var(--scan)}
+  .card:not(.expired):hover .price{background-size:100% 40%}
+  .card:not(.expired):hover .media::after{animation:scan .9s var(--ease) both}
+  .card:not(.expired):hover .media img{scale:1.06}
+  .card:not(.expired):hover .tag{rotate:-5deg;translate:2px 0}
+}
+@keyframes scan{0%{opacity:0;top:0}10%{opacity:1}85%{opacity:1}100%{opacity:0;top:calc(100% - 2px)}}
+@media (prefers-reduced-motion:reduce){.card .media::after{display:none}.card .media img,.card .tag{transition:none}.card:not(.expired):hover :is(.media img,.tag){scale:none;rotate:none;translate:none}}
 .media{position:relative;height:176px;border-radius:8px;background:var(--media);display:grid;place-items:center;overflow:hidden}
 .media img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:16px}  /* absolute: a % height inside the grid let tall photos overflow and get cropped */
 .media.noimg{background:var(--raised);color:var(--mute)}
