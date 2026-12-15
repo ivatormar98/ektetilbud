@@ -103,6 +103,10 @@ select{height:32px;font:inherit;font-size:14px;padding:0 8px;border-radius:8px;b
 .grid>p{grid-column:1/-1;max-width:40rem;color:var(--ink2);margin:0}
 .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;box-shadow:var(--shadow);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
 @media (hover:hover){.card:hover{border-color:var(--line2);box-shadow:var(--lift)}}
+/* lime neon ring on the card you point at or tab to (user's choice, 15-12); ended deals keep the plain hover */
+.card{--neon-bg:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,#bdf226,#2ee6a6 50%,#bdf226) border-box;--neon-glow:0 0 0 1px rgba(189,242,38,.5),0 0 22px rgba(189,242,38,.45),0 0 48px rgba(46,230,166,.2)}
+@media (hover:hover){.card:not(.expired):hover{border-color:transparent;background:var(--neon-bg);box-shadow:var(--neon-glow)}}
+.card:not(.expired):has(:focus-visible){border-color:transparent;background:var(--neon-bg);box-shadow:var(--neon-glow)}
 .media{position:relative;height:176px;border-radius:8px;background:var(--media);display:grid;place-items:center;overflow:hidden}
 .media img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:16px}  /* absolute: a % height inside the grid let tall photos overflow and get cropped */
 .media.noimg{background:var(--raised);color:var(--mute)}
