@@ -281,7 +281,9 @@ def test_follow_deal_checks():
         (Path(tmp) / "carls.xml").write_text("<produkter><produkt>", encoding="utf-8")  # cut-off feed: a warning, not a crash
         got = seguimiento.from_feed(tmp, "proshop", {"https://www.proshop.no/Skjerm/x/1"})
         assert list(got) == ["https://www.proshop.no/Skjerm/x/1"] and got["https://www.proshop.no/Skjerm/x/1"]["price"] == 6690 and got["https://www.proshop.no/Skjerm/x/1"]["stock"]
-        assert seguimiento.from_feed(tmp, "carls", {"x"}) is None and seguimiento.from_feed(tmp, "power", {"x"}) is None  # broken / no feed
+        with contextlib.redirect_stdout(io.StringIO()) as out:  # keep the ::warning:: out of the real run's annotations
+            assert seguimiento.from_feed(tmp, "carls", {"x"}) is None and "ilegible" in out.getvalue()
+        assert seguimiento.from_feed(tmp, "power", {"x"}) is None  # broken / no feed
         assert seguimiento.from_feed(tmp, "proshop", {"https://www.proshop.no/gone"}) == {}  # feed read, product gone: the deal ends
 
 
