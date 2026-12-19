@@ -36,6 +36,7 @@ def test_end_to_end():
         assert [d["name"] for d in r["deals"]] == ["Producto 4"], r["deals"]
         assert r["deals"][0]["imgs"][0] == r["deals"][0]["img"] == "/img/a.webp" and r["deals"][0]["aff"] and not r["deals"][0]["forpris"]
         assert r["deals"][0]["real"] == 25 and r["deals"][0]["claimed"] == 25
+        assert r["deals"][0]["from"] == "2026-11-09", "validFrom: the first day of the shop's run at today's price"
         assert [(f["name"], f["claimed"], f["low"], f["real"]) for f in r["fakes"]] == [("Producto 7", 20, 1000, 0)], r["fakes"]
 
 
@@ -443,7 +444,7 @@ def test_site_files_pages_sitemap_feed():
     assert p.price_rows(live["series"]) == [("2026-12-01", 900), ("2026-11-01", 1000)]
     page = (root / "tilbud" / "kaffe-script-aeble-power.html").read_text(encoding="utf-8")
     assert "</script> Æ" not in page and '"price": 900' in page and "noindex" not in page
-    assert "Prishistorikk" in page and "01.12.2026" in page and '"priceValidUntil": "2026-12-10"' in page and "InStock" not in page
+    assert "Prishistorikk" in page and "01.12.2026" in page and '"priceValidUntil": "2026-12-10"' in page and "InStock" in page  # live hand-picked deals end when sold out
     assert '<a href="/tilbud/annen-power">' in page and 'href="/tilbud/kaffe-script-aeble-power' not in page  # links others, not itself
     assert "<lastmod>2026-12-05</lastmod>" in (root / "sitemap.xml").read_text()
     assert "noindex" in (root / "tilbud" / "gammel-power.html").read_text(encoding="utf-8")
@@ -478,6 +479,15 @@ def test_record_since_and_store_table():
     assert "Laveste pris vi har sett siden 01.10.2026" in html_ and "Pris i andre butikker" in html_
     assert html_.index("<td>Power</td>") < html_.index("<td>XXL</td>")  # cheapest first
     assert "Pris i andre butikker" not in p.deal_page(dict(d, stores=[["Power", 999]]), "2026-12-06")
+    ld = lambda page: json.loads(page.split('<script type="application/ld+json">')[1].split("</script>")[0])
+    o = ld(p.deal_page(dict(d, **{"from": "2026-11-01"}), "2026-12-06"))["offers"]
+    assert o["availability"] == "https://schema.org/InStock" and o["validFrom"] == "2026-11-01"
+    assert "validFrom" not in ld(html_)["offers"]  # no start date known: none made up from other shops' prices
+    assert ld(html_)["description"].startswith("Kaffe: 999 kr hos Power, 23 % under")
+    assert ld(p.deal_page(dict(d, editor=True, **{"from": "2026-12-04"}), "2026-12-06"))["offers"]["validFrom"] == "2026-12-04"
+    gone = ld(p.deal_page(dict(d, expired=True, until="2026-12-05"), "2026-12-06"))
+    assert "offers" not in gone and "description" not in gone  # no stale price or guessed stock on an ended deal
+    assert not {"review", "aggregateRating"} & gone.keys() and not {"shippingDetails", "hasMerchantReturnPolicy"} & o.keys()
 
 
 def test_affiliate_filter():

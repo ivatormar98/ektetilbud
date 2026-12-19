@@ -330,6 +330,10 @@ def score(db, day=None, photos=None):
                       "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM daily WHERE ean=? AND stock=1 AND day>? AND day<=?
                                                                  GROUP BY day ORDER BY day""", (ean, shift(day, -365), day))]})
         deals[-1]["since"] = record_since(deals[-1]["series"], best["price"])
+        # validFrom in the JSON-LD: first day of this shop's current run at today's price (series is the min over all shops)
+        deals[-1]["from"] = db.execute("""SELECT MIN(day) FROM daily WHERE ean=?1 AND store=?2 AND day<=?3 AND day>COALESCE((SELECT MAX(day) FROM daily
+                                          WHERE ean=?1 AND store=?2 AND day<?3 AND (ROUND(price)<>ROUND(?4) OR stock=0)), '')""",
+                                       (ean, best["store"], day, best["price"])).fetchone()[0]
     deals.sort(key=lambda x: -x["t"])
     fakes.sort(key=lambda x: x["real"] - x["claimed"])
     stores = sorted({shop(o["store"]) for offers in today.values() for o in offers})
@@ -505,7 +509,7 @@ def editor(path, today, log_path=None):
             if e["deal"]:
                 deals.append({k: e[k] for k in ("name", "cat", "img", "imgs", "note", "price", "store", "url", "real", "ref", "claimed", "low", "aff", "rating")}
                              | {"brand": "", "editor": True, "stores": [[e["store"], e["price"]]], "hist": [], "expired": expired, "until": e["until"].isoformat(),
-                                "planned": planned.isoformat(), "checked": checked.isoformat(),
+                                "planned": planned.isoformat(), "checked": checked.isoformat(), "from": e["day"].isoformat(),
                                 "series": sorted({**log.get((e["name"].lower(), e["store"].lower()), {}), e["day"].isoformat(): e["price"]}.items()),
                                 "t": temp(e["real"], e["ref"] - e["price"], 1)})
                 deals[-1]["since"] = record_since(deals[-1]["series"], e["price"])
@@ -691,12 +695,17 @@ def deal_page(d, day, others=()):
     ld = {"@context": "https://schema.org", "@type": "Product", "name": d["name"], "image": [SITE + i if i.startswith("/") else i for i in d.get("imgs") or [d.get("img")] if i]}
     if d.get("brand"):
         ld["brand"] = {"@type": "Brand", "name": d["brand"]}
+    # no shippingDetails, return policy, review or rating: we don't sell anything and have none of those facts.
+    # An expired page (noindex) gets no offer at all: we don't know today's price or stock, so OutOfStock would be a guess.
     if not d.get("expired"):
-        ld["offers"] = {"@type": "Offer", "price": round(d["price"]), "priceCurrency": "NOK", "url": d["url"], "seller": {"@type": "Organization", "name": d["store"]}}
+        ld["description"] = f"{d['name']}: {status}"
+        # live deals are in stock: prisvakt reads in-stock offers only, and a hand-picked deal ends when seguimiento.py sees it sold out
+        ld["offers"] = {"@type": "Offer", "price": round(d["price"]), "priceCurrency": "NOK", "url": d["url"], "availability": "https://schema.org/InStock",
+                        "seller": {"@type": "Organization", "name": d["store"]}}
+        if d.get("from"):  # hand-picked: the day it was added; automatic: the day this shop's price fell to today's
+            ld["offers"]["validFrom"] = d["from"]
         if d.get("until"):
             ld["offers"]["priceValidUntil"] = d["until"]
-        if not d.get("editor"):  # prisvakt deals come from in-stock offers only; hand-picked ones at Elkjøp/NetOnNet can't be checked
-            ld["offers"]["availability"] = "https://schema.org/InStock"
     ld = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
     go = "" if d.get("expired") else (f'<p><a class="btn" href="{e(d["url"])}" rel="{"sponsored noopener" if ad else "noopener"}">Gå til {e(d["store"])}</a></p>'
                                       + ('<p class="ad">Reklamelenke</p>' if ad else ""))
