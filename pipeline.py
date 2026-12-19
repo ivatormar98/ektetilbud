@@ -898,6 +898,18 @@ def site_files(data, root, log=None, prisvakt=None):
         (root / "feed" / f"{slugify(c)}.xml").write_text(rss(f"Ektetilbud – {c}", f"{SITE}/", [d for d in live if d["cat"] == c], now), encoding="utf-8")
 
 
+# shortcut: Partner-ads' click links answer an empty page since 2026-12-19 (asked support@partner-ads.com), so Proshop deals
+# link straight to the shop, without "Reklamelenke"; empty this set once their links redirect again.
+DIRECT = {"Proshop"}
+
+
+def direct(d):
+    """Swap a Partner-ads click link of a DIRECT store for the shop's own product URL (used only in what the site shows)."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(d["url"]).query)
+    if d.get("store") in DIRECT and "partner-ads.com" in d["url"] and q.get("htmlurl"):
+        d["url"], d["aff"] = q["htmlurl"][0], False
+
+
 def build(data, out):
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")  # nothing in the data can close the <script> block
     out = Path(out)
@@ -924,6 +936,8 @@ def main():
         w.writerows(data["held"])
     data["deals"] = sorted(picked + data["deals"], key=lambda x: -x["t"])
     data["fakes"] = picked_fakes + data["fakes"]
+    for d in data["deals"] + data["fakes"]:
+        direct(d)
     for e in errors:
         print(f"chollos.csv {e}")
     build(data, out)

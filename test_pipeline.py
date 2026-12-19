@@ -594,6 +594,15 @@ def test_presale_days_with_gaps():
     assert p.presale_low(db, "1", "power", sale) == 1000, "25 of 30: enough"
 
 
+def test_direct_proshop_link():
+    d = {"store": "Proshop", "aff": True, "url": "https://www.partner-ads.com/no/klikbanner.php?partnerid=58272&bannerid=68769&htmlurl=https://www.proshop.no/Skjerm/x/3479544"}
+    p.direct(d)
+    assert d == {"store": "Proshop", "aff": False, "url": "https://www.proshop.no/Skjerm/x/3479544"}
+    other = {"store": "Carls", "aff": True, "url": "https://www.partner-ads.com/no/klikbanner.php?htmlurl=https://www.carls.nu/a"}
+    p.direct(other)
+    assert other["aff"] and "partner-ads" in other["url"]
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -621,4 +630,5 @@ if __name__ == "__main__":
     test_runs_store_only_changes()
     test_migration_from_daily_rows()
     test_presale_days_with_gaps()
+    test_direct_proshop_link()
     print("ok")
