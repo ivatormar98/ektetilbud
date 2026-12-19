@@ -311,6 +311,9 @@ def score(db, day=None, photos=None):
             trusted = best["old"] <= seen * TOLERANCE if seen is not None else best["store"] not in FORPRIS_SEEN
             if not (ok and trusted):
                 continue
+            if best["store"] in FORPRIS_SEEN:  # shortcut: diagnostic for 7 Proshop deals with no visible pre-sale price (19-12), remove once explained
+                first, out, n = db.execute("SELECT MIN(day), SUM(stock=0), COUNT(*) FROM daily WHERE ean=? AND store=? AND day<?", (ean, best["store"], day)).fetchone()
+                print(f"FORPRIS_SEEN {best['store']} {(best['name'] or '')[:40]}: førpris {best['old']}, previo visto {seen}, días antes {n} desde {first}, sin stock {out}")
             ref, forpris = best["old"], True
         real = round((ref - best["price"]) / ref * 100)
         imgs = (photos or {}).get(best["url"], [])
