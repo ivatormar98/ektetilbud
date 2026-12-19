@@ -240,6 +240,20 @@ def p_clean_ok(ean):
     return p.clean({"ean": ean, "name": "x", "price": "10", "url": "https://a.no"}) is not None
 
 
+def test_in_stock_fix_before_f38d2d6():
+    with tempfile.TemporaryDirectory() as tmp:
+        db = p.connect(str(Path(tmp) / "t.db"))
+        for ean, store, day, stock in [("1", "proshop", "2026-12-07", False), ("1", "proshop", "2026-12-10", True),  # in stock again: fixed
+                                       ("1", "carls", "2026-12-09", False), ("1", "carls", "2026-12-10", True),
+                                       ("1", "power", "2026-12-07", False), ("1", "power", "2026-12-10", True),        # not a misread shop
+                                       ("2", "proshop", "2026-12-07", False), ("2", "proshop", "2026-12-12", True)]:   # back only later: left as is
+            p.put(db, ean, store, day, 100, None, "u", stock)
+        db.commit(); db.close()
+        db = p.connect(str(Path(tmp) / "t.db"))
+        got = sorted(db.execute("SELECT ean, store, day, stock FROM offer WHERE day<'2026-12-10'")); db.close()
+        assert got == [("1", "carls", "2026-12-09", 1), ("1", "power", "2026-12-07", 0), ("1", "proshop", "2026-12-07", 1), ("2", "proshop", "2026-12-07", 0)], got
+
+
 def test_presale_low_needs_history():
     db = p.connect(":memory:")
     add = lambda day, price, old: p.put(db, "1", "power", day, price, old, "https://p.no", True)
@@ -593,6 +607,7 @@ if __name__ == "__main__":
     test_precio_logger()
     test_telegram_posts()
     test_prisvakt_reads_schema_org()
+    test_in_stock_fix_before_f38d2d6()
     test_presale_low_needs_history()
     test_follow_deal_checks()
     test_fresh_until()

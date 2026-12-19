@@ -141,6 +141,11 @@ def connect(path):
             db.execute(f"ALTER TABLE product ADD COLUMN {c} TEXT DEFAULT ''")
     if "last" not in {c[1] for c in db.execute("PRAGMA table_info(offer)")}:
         migrate(db)
+    # Proshop and Carls write lagerantall=in_stock, read as out of stock (like out_of_stock) until f38d2d6 (2026-12-09):
+    # those days count as in stock only if the product was in stock again by 2026-12-10, the first day read right
+    if db.execute("""UPDATE offer SET stock=1 WHERE store IN ('proshop', 'carls') AND stock=0 AND last<='2026-12-09' AND EXISTS
+                     (SELECT 1 FROM offer n WHERE n.ean=offer.ean AND n.store=offer.store AND n.stock=1 AND n.day>offer.last AND n.day<='2026-12-10')""").rowcount:
+        db.commit()
     # shortcut: the calendar ends in 2060; extend it then.
     db.executescript("""
       CREATE TEMP TABLE IF NOT EXISTS cal(d TEXT PRIMARY KEY);
