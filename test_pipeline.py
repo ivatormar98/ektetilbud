@@ -603,6 +603,11 @@ def test_direct_proshop_link():
     assert other["aff"] and "partner-ads" in other["url"]
 
 
+def test_one_card_per_product_page():
+    rows = [{"url": "a", "t": 9}, {"url": "b", "t": 8}, {"url": "a", "t": 7}, {"url": "a", "t": 5}]
+    assert p.first_per_url(rows) == [{"url": "a", "t": 9}, {"url": "b", "t": 8}], "every size of a jacket: one card, the best one"
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -631,4 +636,5 @@ if __name__ == "__main__":
     test_migration_from_daily_rows()
     test_presale_days_with_gaps()
     test_direct_proshop_link()
+    test_one_card_per_product_page()
     print("ok")

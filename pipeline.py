@@ -280,6 +280,11 @@ def temp(pct, save, stores):
     return round(pct * 3 + math.log2(1 + max(save, 0) / 10) * 9 + min(stores, 30))
 
 
+def first_per_url(rows):
+    seen = set()
+    return [r for r in rows if not (r["url"] in seen or seen.add(r["url"]))]
+
+
 def score(db, day=None, photos=None):
     """photos: {product url: [image urls]}; automatic deals with fewer than MIN_PHOTOS go to data["held"] instead of the page."""
     day = day or db.execute("SELECT MAX(last) FROM offer").fetchone()[0] or dt.date.today().isoformat()  # empty db: empty page
@@ -341,6 +346,9 @@ def score(db, day=None, photos=None):
                                        (ean, best["store"], day, best["price"])).fetchone()[0]
     deals.sort(key=lambda x: -x["t"])
     fakes.sort(key=lambda x: x["real"] - x["claimed"])
+    # clothing catalogues (AktivVinter, Carls) list every size as its own EAN on the same product page: one card per page,
+    # the best-ranked one, since the lists are sorted above
+    deals, fakes, held = (first_per_url(rows) for rows in (deals, fakes, held))
     stores = sorted({shop(o["store"]) for offers in today.values() for o in offers})
     return {"day": day, "deals": deals, "fakes": fakes, "held": held, "products": len(today), "stores": stores, "no_history": no_history}
 
