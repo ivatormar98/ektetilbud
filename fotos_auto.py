@@ -18,6 +18,8 @@ UA = "Mozilla/5.0 (compatible; EktetilbudBot/1.0; +https://ektetilbud.no/om)"
 MIN_PHOTOS, MAX_PHOTOS = 3, 6  # MIN_PHOTOS as in pipeline.py: fewer and the deal is not published
 SIZE, PAUSE, RETRY_DAYS = 1200, 2, 7  # px on the long side (under fotos.py's 1600, so it leaves them alone); s between requests
 WHY = {400: "no está en Open Icecat", 403: "solo en Icecat de pago (403)", 404: "la marca no lo abre en Open Icecat (404)"}
+BRAND_WIDE = WHY[403]  # Full-Icecat-only is a brand's choice, so it stands for all its products; a 404 may be just that product
+BUDGET = 300  # s of Icecat per run; what is left waits for the next run (two a day plus every push), so a deploy never waits long
 
 
 def get(url):
@@ -232,12 +234,20 @@ def main():
     have = {r["url"] for r in photos}
     tried = {r["url"]: r for r in read(TRIED)}
     found = asked = 0
+    closed = {norm(r["brand"]) for r in tried.values() if r["brand"] and r["motivo"].startswith(BRAND_WIDE)
+              and (today - dt.date.fromisoformat(r["fecha"])).days < RETRY_DAYS}
+    start = time.monotonic()
     for row in read(PENDING):
+        if time.monotonic() - start > BUDGET:
+            print(f"fotos_auto: {BUDGET} s agotados; el resto espera al siguiente run")
+            break
         last = tried.get(row["url"])
         if last and last["motivo"].startswith("sin GTIN") and query(row, user):
             last = None  # it failed for lack of a code and prisvakt has found one since: ask now, not in 7 days
         if row["url"] in have or (last and (today - dt.date.fromisoformat(last["fecha"])).days < RETRY_DAYS):
             continue
+        if norm(row.get("brand")) in closed and norm(row.get("brand")) not in BRAND_SOURCES:
+            continue  # its brand is closed in Open Icecat this week and has no other source: asking again only costs time
         asked += 1
         paths, note = find(row, user, today.isoformat())
         if paths:
@@ -247,6 +257,8 @@ def main():
             print(f"  {row['store']}: {row['name']} -> {len(paths)} fotos")
         else:
             tried[row["url"]] = {"url": row["url"], "fecha": today.isoformat(), "motivo": note, "name": row["name"], "brand": row.get("brand", "")}
+            if note.startswith(BRAND_WIDE) and row.get("brand"):
+                closed.add(norm(row["brand"]))
             print(f"  sin fotos {row['store']}: {row['name']} ({note})")
         time.sleep(PAUSE)
     # shortcut: photos of deals that ended stay in the repo (~100 KB each); prune salida/img/auto by hand if it ever grows large.

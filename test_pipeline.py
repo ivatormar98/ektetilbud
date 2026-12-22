@@ -612,6 +612,28 @@ def test_one_card_per_product_page():
     assert p.first_per_url(rows) == [{"url": "a", "t": 9}, {"url": "b", "t": 8}], "every size of a jacket: one card, the best one"
 
 
+def test_fotos_auto_skips_closed_brands():
+    import fotos_auto as fa, os
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        old = fa.PENDING, fa.PHOTOS, fa.TRIED, fa.find
+        fa.PENDING, fa.PHOTOS, fa.TRIED = tmp / "p.csv", tmp / "a.csv", tmp / "t.csv"
+        fa.write(fa.PENDING, ["url", "name", "store", "ean", "brand", "mpn"],
+                 [{"url": f"u{i}", "name": f"P{i}", "store": "Proshop", "ean": "1", "brand": b, "mpn": ""}
+                  for i, b in enumerate(["Sony", "Sony", "Samsung", "Samsung", "HP"])])
+        asked = []
+        fa.find = lambda row, user, today: (asked.append(row["url"]) or (None, fa.WHY[403] if row["brand"] != "HP" else "solo 1 fotos de producto en Icecat"))
+        os.environ["ICECAT_USER"], pause, fa.PAUSE = "u", fa.PAUSE, 0
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                fa.main()
+        finally:
+            fa.PENDING, fa.PHOTOS, fa.TRIED, fa.find = old
+            fa.PAUSE = pause
+            del os.environ["ICECAT_USER"]
+        assert asked == ["u0", "u2", "u3", "u4"], "a brand closed in Open Icecat is asked once; Samsung still has its own site"
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -641,4 +663,5 @@ if __name__ == "__main__":
     test_presale_days_with_gaps()
     test_direct_proshop_link()
     test_one_card_per_product_page()
+    test_fotos_auto_skips_closed_brands()
     print("ok")
