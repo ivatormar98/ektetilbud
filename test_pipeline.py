@@ -601,6 +601,10 @@ def test_direct_proshop_link():
     other = {"store": "Carls", "aff": True, "url": "https://www.partner-ads.com/no/klikbanner.php?htmlurl=https://www.carls.nu/a"}
     p.direct(other)
     assert other["aff"] and "partner-ads" in other["url"]
+    a = "https://www.partner-ads.com/no/klikbanner.php?partnerid=1&bannerid=2&htmlurl=https://www.proshop.no/x/9"
+    b = "https://www.partner-ads.com/no/klikbanner.php?bannerid=2&partnerid=1&htmlurl=https://www.proshop.no/x/9"
+    assert p.shop_page(a) == p.shop_page(b) == "https://www.proshop.no/x/9", "hand-picked vs catalogue link: same page"
+    assert p.shop_page("https://www.power.no/x") == "https://www.power.no/x"
 
 
 def test_one_card_per_product_page():

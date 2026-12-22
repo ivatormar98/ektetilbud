@@ -911,11 +911,16 @@ def site_files(data, root, log=None, prisvakt=None):
 DIRECT = {"Proshop"}
 
 
+def shop_page(url):
+    """The shop's own product URL behind a Partner-ads click link (same page whatever the order of its parameters)."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query) if "partner-ads.com" in url else {}
+    return q["htmlurl"][0] if q.get("htmlurl") else url
+
+
 def direct(d):
     """Swap a Partner-ads click link of a DIRECT store for the shop's own product URL (used only in what the site shows)."""
-    q = urllib.parse.parse_qs(urllib.parse.urlparse(d["url"]).query)
-    if d.get("store") in DIRECT and "partner-ads.com" in d["url"] and q.get("htmlurl"):
-        d["url"], d["aff"] = q["htmlurl"][0], False
+    if d.get("store") in DIRECT and shop_page(d["url"]) != d["url"]:
+        d["url"], d["aff"] = shop_page(d["url"]), False
 
 
 def build(data, out):
@@ -936,8 +941,9 @@ def main():
         photos = {r["url"]: editor_images({"imagenes": r["imagenes"]})[0] for r in csv.DictReader(f)}
     data = score(db, photos=photos)
     picked, picked_fakes, errors = editor(HERE / "chollos.csv", dt.date.today())
-    hand = {d["url"] for d in picked}  # a product that is also a hand-picked deal shows up once, as the hand-picked one
-    data["deals"], data["held"] = [d for d in data["deals"] if d["url"] not in hand], [d for d in data["held"] if d["url"] not in hand]
+    # a product that is also a live hand-picked deal shows up once, as the hand-picked one; an expired one hides nothing
+    hand = {shop_page(d["url"]) for d in picked if not d.get("expired")}
+    data["deals"], data["held"] = ([d for d in data[k] if shop_page(d["url"]) not in hand] for k in ("deals", "held"))
     with open(HERE / "fotos_pendientes.csv", "w", encoding="utf-8", newline="") as f:  # deals that wait for photos: what to look for next
         w = csv.DictWriter(f, fieldnames=["url", "name", "store", "real", "ean", "brand", "mpn"], lineterminator="\n")
         w.writeheader()
