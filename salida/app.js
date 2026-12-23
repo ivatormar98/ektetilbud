@@ -6,7 +6,14 @@ const ICON = {"Mobil og nettbrett": "smartphone", "Rengjøring": "spray-can", "S
 const kr = n => Math.round(n).toLocaleString("nb-NO") + " kr";
 // The page is rebuilt once a day (GitHub may run that hours late), so decide "ended" here with today's Oslo date
 const today = new Date().toLocaleDateString("sv-SE", {timeZone: "Europe/Oslo"});  // YYYY-MM-DD
-D.deals.forEach(d => { if (d.until && d.until < today) d.expired = true; });
+// one card per product: `more` holds its other colours and sizes, each a full deal. A colour whose offer has ended leaves the card.
+D.deals = D.deals.map(d => {
+  const all = [d, ...(d.more || [])];
+  all.forEach(v => { if (v.until && v.until < today) v.expired = true; });
+  const on = all.filter(v => !v.expired), group = on.length ? on : all;
+  group.forEach(v => { v.group = group; v.model = d.model || v.name; });
+  return group[0];
+});
 const live = D.deals.filter(d => !d.expired);
 const endDate = (d, month = "long") => new Date(d.until).toLocaleDateString("nb-NO", {day: "numeric", month});
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -81,15 +88,44 @@ function spark(h) {
 
 const sinceDate = d => new Date(d.since).toLocaleDateString("nb-NO", {day: "numeric", month: "short", year: "numeric"});
 
+// Colours (photo buttons) and sizes of a product. pick(deal, selector) shows another variant; max: how many fit before "+n"
+function variants(d, pick, max = Infinity) {
+  const box = el("div", "vars"), colours = d.group.filter((v, i, g) => v.color && g.findIndex(w => w.color === v.color) === i);
+  const row = (label, items) => {
+    const r = el("div", "var-row"); r.setAttribute("role", "group"); r.setAttribute("aria-label", label);
+    const at = items.findIndex(x => x.getAttribute("aria-pressed") === "true");
+    if (at >= max) items.splice(max - 1, 0, ...items.splice(at, 1));  // the chosen one is never behind "+n"
+    r.append(...items.slice(0, max)); if (items.length > max) r.append(el("span", "var-more", `+${items.length - max}`));
+    box.append(el("div", "var-label", label), r);
+  };
+  if (colours.length > 1) row(`${colours.length} farger · ${d.color}`, colours.map(v => {
+    const b = el("button", "sw", v.img ? null : v.color); b.type = "button"; b.title = v.color;
+    b.setAttribute("aria-label", v.color); b.setAttribute("aria-pressed", v.color === d.color);
+    if (v.img) { const i = el("img"); small(i, v.img); i.alt = ""; i.loading = "lazy"; b.append(i); }
+    b.onclick = () => pick(v, ".sw"); return b;
+  }));
+  // sizes on the same product page are plain text; sizes the shop sells as separate products switch the deal
+  const sizes = d.group.filter(v => v.color === d.color).flatMap(v => (v.sizes || []).map(s => [s, v]))
+    .filter(([s, v], i, all) => v === d || !all.some(([t, w], j) => t === s && (w === d || j < i))), split = sizes.some(([, v]) => v !== d);
+  if (split) sizes.sort((a, b) => a[0].localeCompare(b[0], "nb", {numeric: true}));
+  if (split || (sizes.length && !d.name.endsWith(sizes[0][0]))) row(split ? "Størrelser" : "Størrelser til denne prisen", sizes.map(([s, v]) => {
+    const n = el(split ? "button" : "span", "sz", s.replace(/(\S)\(/, "$1 ("));
+    if (split) { n.type = "button"; n.setAttribute("aria-pressed", v === d); n.onclick = () => pick(v, ".sz"); }
+    return n;
+  }));
+  return box.children.length ? [box] : [];
+}
+
 function card(d) {
   const c = el("article", d.expired ? "card expired" : "card"), m = media(d.img, d.cat);
   // ended: one pill in the tag's place; the grey look alone would carry the state by colour only
   m.append(d.expired ? el("span", "ended", `Utløpt ${endDate(d, "short")}`) : el("span", "tag", `−${d.real} %`));
   const b = el("div", "body"), pr = el("div", "prices");
   pr.append(el("span", "price", d.expired ? `Var ${kr(d.price)}` : kr(d.price)), el("span", "was", refText(d)));
-  b.append(el("span", "cat", d.cat), el("div", "name", d.name), pr, el("div", "where", (d.editor
+  b.append(el("span", "cat", d.cat), el("div", "name", !d.color || d.group.some(v => v.color !== d.color) ? d.model : d.name), pr, el("div", "where", (d.editor
     ? `Hos ${d.store}`
     : `Billigst hos ${d.store} · ${d.stores.length} ${d.stores.length === 1 ? "butikk" : "butikker"}`) + (d.expired ? "" : ` · ${checkedText(d)}`)));
+  if (!d.expired) b.append(...variants(d, (v, sel) => { const n = card(v); c.replaceWith(n); n.querySelector(`${sel}[aria-pressed=true]`)?.focus(); }, 5));
   const r = d.rating;  // level A: our score out of 10; level B: the buyers' stars out of 5
   if (r?.score != null) b.append(el("div", "rate", `Ektetilbud-score ${n1(r.score)}/10`));
   else if (r?.buyers) { const s = el("div", "rate"); s.append(icon("star"), `${n1(r.buyers.stars)}/5 · ${r.buyers.n.toLocaleString("nb-NO")} omtaler`); b.append(s); }
@@ -299,7 +335,8 @@ function openDeal(d) {
     : `Medianprisen de siste 90 dagene er ${kr(d.ref)}. Nå ${d.real} % lavere, og den laveste prisen den siste måneden.`;
   const off = d.claimed != null && Math.abs(d.claimed - d.real) >= 5;
   if (off && !d.expired) desc += ` Butikken oppgir −${d.claimed} %, men regnet mot vanlig pris er rabatten ${d.real} %.`;
-  info.append(head, pr, el("p", "f-desc", desc));
+  const swap = sheet.open;  // another colour picked inside the open sheet
+  info.append(head, pr, ...(d.expired ? [] : variants(d, (v, sel) => { openDeal(v); sheet.querySelector(`${sel}[aria-pressed=true]`)?.focus(); })), el("p", "f-desc", desc));
   // a deal kept alive past its planned end: the editor's note (often "gjelder t.o.m. ...") no longer holds
   const outlived = d.editor && !d.expired && d.planned && d.planned < today;
   const note = outlived ? `Tilbudet skulle vare til ${dayText(d.planned, "long")}, men prisen holder fortsatt. Vi sjekker den hver dag.` : d.note;
@@ -333,6 +370,7 @@ function openDeal(d) {
   const left = el("div", "f-left"); left.append(gallery(d));
   if (d.rating) left.append(scoreDial(d.rating));
   document.getElementById("f-body").replaceChildren(left, info);
+  if (swap) { history.replaceState(history.state, "", `#${slug(d)}`); return; }  // same history entry: back still closes the sheet
   sheet.showModal();
   // focus the main action without scrolling to it (on a phone it sits at the bottom, below the photos)
   (act.querySelector("a") || sheet.querySelector(".x")).focus({preventScroll: true}); sheet.scrollTop = 0;
@@ -396,5 +434,5 @@ if (!D.fakes.length) {  // an empty table reads as broken; say why it is empty a
   fb.closest(".tbl").replaceWith(p);
 }
 render();
-const linked = D.deals.find(d => slug(d) === decodeURIComponent(location.hash.slice(1)));
+const linked = D.deals.flatMap(d => d.group).find(d => slug(d) === decodeURIComponent(location.hash.slice(1)));
 if (linked) openDeal(linked);

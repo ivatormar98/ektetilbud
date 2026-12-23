@@ -32,7 +32,7 @@ FIELDS = {
 # Partner-ads XML (<produkter><produkt>, field list in their feedvejledning.php): read by the same .xml reader.
 # Their docs say "lagerantal", the real feeds "lagerantall"; ean is optional (Dibea has none).
 PARTNERADS = {"ean": "ean", "produktnavn": "name", "brand": "brand", "kategorinavn": "cat", "billedurl": "img", "nypris": "price",
-              "glpris": "old", "vareurl": "url", "lagerantall": "stock", "lagerantal": "stock"}
+              "glpris": "old", "vareurl": "url", "lagerantall": "stock", "lagerantal": "stock", "size": "size", "color": "color"}
 
 # Store category / product name (Norwegian) -> our category. First match wins.
 CATS = [(r"iphone|ipad|galaxy tab|galaxy [saz]\d|mobiltelefon|nettbrett|lesebrett|pixel \d", "Mobil og nettbrett"),
@@ -104,7 +104,8 @@ def clean(raw):
     return {"ean": ean.zfill(13), "name": name, "brand": (raw.get("brand") or "").strip()[:80], "cat": (raw.get("cat") or "").strip()[:120],
             "img": img if img.startswith("https://") else "", "price": price, "old": old if old and old > price else None, "url": url,
             "stock": (s := str(raw.get("stock", "")).strip().lower().replace("_", " ")) in {"yes", "true", "in stock", "instock", "ja"} or (s.isdigit() and int(s) > 0),
-            "gtin": gtin if 8 <= len(gtin) <= 14 else "", "mpn": (raw.get("mpn") or "").strip()[:60]}
+            "gtin": gtin if 8 <= len(gtin) <= 14 else "", "mpn": (raw.get("mpn") or "").strip()[:60],
+            "size": html.unescape(raw.get("size") or "").strip()[:120], "color": html.unescape(raw.get("color") or "").strip()[:60]}
 
 
 def read_feed(path):
@@ -136,7 +137,8 @@ def connect(path):
       {OFFER};
       CREATE TABLE IF NOT EXISTS loaded(day TEXT, store TEXT, PRIMARY KEY(day, store));""")
     cols = {c[1] for c in db.execute("PRAGMA table_info(product)")}
-    for c in ("gtin", "mpn"):  # added 2026-12-05 for fotos_auto.py: real GTIN (also of a size variant) and maker's code
+    # gtin, mpn: 2026-12-05 for fotos_auto.py, real GTIN (also of a size variant) and maker's code; size, color: 2026-12-23 for group()
+    for c in ("gtin", "mpn", "size", "color"):
         if c not in cols:
             db.execute(f"ALTER TABLE product ADD COLUMN {c} TEXT DEFAULT ''")
     if "last" not in {c[1] for c in db.execute("PRAGMA table_info(offer)")}:
@@ -228,10 +230,11 @@ def ingest(db, feeds):
                             if by_cat:
                                 cats[r["cat"]] = cats.get(r["cat"], 0) + 1
                             continue
-                    db.execute("""INSERT INTO product(ean, name, brand, cat, img, gtin, mpn) VALUES(:ean,:name,:brand,:cat,:img,:gtin,:mpn)
+                    db.execute("""INSERT INTO product(ean, name, brand, cat, img, gtin, mpn, size, color) VALUES(:ean,:name,:brand,:cat,:img,:gtin,:mpn,:size,:color)
                                   ON CONFLICT(ean) DO UPDATE SET name=excluded.name, brand=excluded.brand, cat=excluded.cat,
                                   img=COALESCE(NULLIF(excluded.img,''), img), gtin=COALESCE(NULLIF(excluded.gtin,''), gtin),
-                                  mpn=COALESCE(NULLIF(excluded.mpn,''), mpn)""", r)
+                                  mpn=COALESCE(NULLIF(excluded.mpn,''), mpn), size=COALESCE(NULLIF(excluded.size,''), size),
+                                  color=COALESCE(NULLIF(excluded.color,''), color)""", r)
                     put(db, r["ean"], store, day_dir.name, r["price"], r["old"], r["url"], r["stock"])
                     rows += 1
             except (ET.ParseError, csv.Error, UnicodeDecodeError) as e:
@@ -285,6 +288,45 @@ def first_per_url(rows):
     return [r for r in rows if not (r["url"] in seen or seen.add(r["url"]))]
 
 
+# Colour words that end a product name ("- Black", "(mørkeblå)"). Only used to tell variants of one model apart.
+COLOR = (r"(?:\w*(?:svart|hvit|blå|grønn|grå|rød|gul|lilla|rosa|oransje|brun|beige|sølv|gull|oliven)|sort|black|white|blue|green|red|gr[ea]y|pink|purple|"
+         r"orange|yellow|silver|gold|brown|navy|champagne|cream|ivory|graphite|titanium|midnight|starlight|lavender|mint|teal|turquoise|burgundy|"
+         r"olive|khaki|charcoal|blush|coral|violet|bronze|copper|sand|rust|pantone)")
+
+
+def variant(name, color=""):
+    """(model, colour, size) from a product name: 'JBL Flip 7 (svart)' -> ('JBL Flip 7', 'Svart', ''). color: the feed's own field, if any."""
+    size = ""
+    if m := re.search(r"[\s,-]+(?:størrelse|str\.)\s+(\S+)$", name, re.I):
+        name, size = name[:m.start()], m[1]
+    m = re.search(r"^(.+)(?:,\s+|\s+-\s+|\s*\()([^,()]+?)\)?$", name)
+    if not m or not (slugify(m[2]) == slugify(color) or (re.search(rf"\b{COLOR}\b", m[2], re.I) and len(m[2].split()) <= 4 and not re.search(r"\d|edition|utgave", m[2], re.I))):
+        m = re.search(rf"^(.+\S)(?<!plus)\s+({COLOR}(?:/{COLOR})*)$", name, re.I)  # no separator: "Deebot T90 EU Black"; "80 Plus Gold" is no colour
+    model, label = (m[1] + ")" * (m[1].count("(") - m[1].count(")")), m[2]) if m else (name, color)
+    return model.strip(), label.title() if label.isupper() else label[:1].upper() + label[1:], size
+
+
+def size_order(s):
+    """34(XS), 36(S)... by number; S, M, XL, 3XL by letter."""
+    if m := re.search(r"(?<![\dX,.])\d+(?:[.,]\d+)?(?![\dX])", s, re.I):
+        return 0, float(m[0].replace(",", ".")), s
+    m = re.search(r"(\d?)(X*)(S|M|L)", s, re.I)
+    return (1, {"S": -1, "M": 0, "L": 1}[m[3].upper()] * (1 + int(m[1] or len(m[2]))), s) if m else (2, 0, s)
+
+
+def group(deals):
+    """One card per product and shop: the best-ranked colour or size leads, the others go in its "more", each still a full deal."""
+    cards = {}
+    for d in deals:
+        model, d["color"], size = variant(d["name"], d.get("color") or "")
+        d["sizes"] = d.get("sizes") or ([size] if size else [])
+        lead = cards.setdefault((d["store"], bool(d.get("expired")), bool(d["color"]), slugify(model)), d)  # a deal without a colour would have no button to reach it
+        if lead is not d:
+            lead["model"] = model
+            lead.setdefault("more", []).append(d)
+    return list(cards.values())
+
+
 def score(db, day=None, photos=None):
     """photos: {product url: [image urls]}; automatic deals with fewer than MIN_PHOTOS go to data["held"] instead of the page."""
     day = day or db.execute("SELECT MAX(last) FROM offer").fetchone()[0] or dt.date.today().isoformat()  # empty db: empty page
@@ -294,9 +336,12 @@ def score(db, day=None, photos=None):
                                       GROUP BY ean, day ORDER BY day""", (shift(day, -90), day)):
         hist.setdefault(ean, []).append((d, best))
     today = {}
-    for row in db.execute("""SELECT o.ean, o.store, o.price, o.old, o.url, p.name, p.brand, p.cat, p.img, p.gtin, p.mpn
+    for row in db.execute("""SELECT o.ean, o.store, o.price, o.old, o.url, p.name, p.brand, p.cat, p.img, p.gtin, p.mpn, p.size, p.color
                              FROM offer o JOIN product p USING(ean) WHERE o.day<=? AND o.last>=? AND o.stock=1 ORDER BY o.price""", (day, day)):
-        today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img", "gtin", "mpn"], row)))
+        today.setdefault(row[0], []).append(dict(zip(["ean", "store", "price", "old", "url", "name", "brand", "cat", "img", "gtin", "mpn", "size", "color"], row)))
+    sizes = {}  # (store, product page) -> [(price, size)] in stock today
+    for o in (o for offers in today.values() for o in offers):
+        sizes.setdefault((o["store"], o["url"]), []).extend((o["price"], s.strip()) for s in (o["size"] or "").split("|") if slugify(s) not in {"", "onesize", "one-size"})
 
     deals, fakes, held, no_history = [], [], [], 0
     for ean, offers in today.items():
@@ -307,7 +352,7 @@ def score(db, day=None, photos=None):
                 claimed = round((o["old"] - o["price"]) / o["old"] * 100)
                 if low and claimed >= MIN_REAL and o["old"] > low * TOLERANCE:
                     fakes.append({"name": o["name"], "img": o["img"], "cat": categorize(o["cat"], o["name"]), "store": shop(o["store"]), "price": o["price"], "old": o["old"],
-                                  "claimed": claimed, "low": low, "real": round((low - o["price"]) / low * 100), "url": o["url"]})
+                                  "claimed": claimed, "low": low, "real": round((low - o["price"]) / low * 100), "url": o["url"], "color": o["color"]})
         claimed = round((best["old"] - best["price"]) / best["old"] * 100) if best["old"] else None
         no_history += len(past) < MIN_HISTORY
         ref = statistics.median(v for _, v in past) if len(past) >= MIN_HISTORY else None
@@ -335,7 +380,8 @@ def score(db, day=None, photos=None):
         deals.append({"name": best["name"], "brand": best["brand"], "cat": categorize(best["cat"], best["name"]), "img": imgs[0], "imgs": imgs,
                       "price": best["price"], "store": shop(best["store"]), "url": best["url"], "real": real, "ref": round(ref),
                       "forpris": forpris, "aff": urllib.parse.urlparse(best["url"]).hostname.removeprefix("www.").split(".")[0] != best["store"],
-                      "claimed": claimed, "stores": [[shop(o["store"]), o["price"]] for o in offers],
+                      "claimed": claimed, "stores": [[shop(o["store"]), o["price"]] for o in offers], "color": best["color"],
+                      "sizes": sorted({s for price, s in sizes[best["store"], best["url"]] if price <= best["price"]}, key=size_order),
                       "hist": [v for _, v in past[-60:]] + [best["price"]], "t": temp(real, ref - best["price"], len(offers)),
                       "series": [list(r) for r in db.execute("""SELECT day, MIN(price) FROM daily WHERE ean=? AND stock=1 AND day>? AND day<=?
                                                                  GROUP BY day ORDER BY day""", (ean, shift(day, -365), day))]})
@@ -874,16 +920,17 @@ def site_files(data, root, log=None, prisvakt=None):
     if log and Path(log).exists():
         with open(log, encoding="utf-8", newline="") as f:
             known = {r["slug"]: r["name"] for r in csv.DictReader(f)}
-    known |= {slug(d): d["name"] for d in data["deals"]}
+    every = [v for d in data["deals"] for v in [d, *d.get("more", [])]]  # each colour keeps its own page; the lists show one per product
+    known |= {slug(d): d["name"] for d in every}
     for s, name in known.items():
-        if s not in {slug(d) for d in data["deals"]}:
+        if s not in {slug(d) for d in every}:
             (pages / f"{s}.html").write_text(gone_page(html.escape(name), live), encoding="utf-8")
     if log:
         with open(log, "w", encoding="utf-8", newline="") as f:
             w = csv.writer(f, lineterminator="\n")
             w.writerow(["slug", "name"])
             w.writerows(sorted(known.items()))
-    for d in data["deals"]:
+    for d in every:
         (pages / f"{slug(d)}.html").write_text(deal_page(d, day, live), encoding="utf-8")
     fakes = data.get("fakes") or []
     counts = followed(prisvakt or HERE / "prisvakt.csv")
@@ -896,7 +943,7 @@ def site_files(data, root, log=None, prisvakt=None):
             indexed.append(k)
     (root / "butikker.html").write_text(stores_page(live, fakes, counts), encoding="utf-8")
     urls = ([(SITE + p, day if p == "/" else None) for p in PAGES] + [(f"{SITE}/butikker", day)] + [(f"{SITE}/butikk/{k}", day) for k in indexed]
-            + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in live])
+            + [(f"{SITE}/tilbud/{slug(d)}", d.get("checked") or day) for d in every if not d.get("expired")])
     (root / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                       + "".join(f"  <url><loc>{u}</loc>{f'<lastmod>{m}</lastmod>' if m else ''}</url>\n" for u, m in urls) + "</urlset>\n", encoding="utf-8")
     now = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(6)).strftime("%a, %d %b %Y %H:%M:%S +0000")
@@ -952,6 +999,7 @@ def main():
     data["fakes"] = picked_fakes + data["fakes"]
     for d in data["deals"] + data["fakes"]:
         direct(d)
+    data["deals"], data["fakes"] = group(data["deals"]), group(data["fakes"])
     for e in errors:
         print(f"chollos.csv {e}")
     build(data, out)

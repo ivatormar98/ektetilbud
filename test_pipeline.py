@@ -634,6 +634,48 @@ def test_fotos_auto_skips_closed_brands():
         assert asked == ["u0", "u2", "u3", "u4"], "a brand closed in Open Icecat is asked once; Samsung still has its own site"
 
 
+def test_variants_grouped_in_one_card():
+    for name, color, want in [("JBL Flip 7 Bluetooth-høyttaler (svart)", "", ("JBL Flip 7 Bluetooth-høyttaler", "Svart", "")),
+                              ("Sony ULT Wear (WH-ULT900N, svart)", "", ("Sony ULT Wear (WH-ULT900N)", "Svart", "")),
+                              ("Melitta Caffeo Solo - Silver/Black", "", ("Melitta Caffeo Solo", "Silver/Black", "")),
+                              ("Ecovacs Deebot T90 Pro Omni EU White", "", ("Ecovacs Deebot T90 Pro Omni EU", "White", "")),
+                              ("Didriksons Anneli, Fleecejakke, Dame, DARK NIGHT BLUE", "Dark Night Blue", ("Didriksons Anneli, Fleecejakke, Dame", "Dark Night Blue", "")),
+                              ("CMP Skibukser, Dame, Nero", "Nero", ("CMP Skibukser, Dame", "Nero", "")),
+                              ("AIRTOX vernesko FL44 - Størrelse 43", "", ("AIRTOX vernesko FL44", "", "43")),
+                              ("Gerber Center-Drive, multiverktøy", "Black", ("Gerber Center-Drive, multiverktøy", "Black", "")),
+                              ("Spill - Gold Edition", "", ("Spill - Gold Edition", "", "")), ("Strømforsyning 80 Plus Gold", "", ("Strømforsyning 80 Plus Gold", "", "")),
+                              ("TP-Link Tapo L630 (2-Pack)", "", ("TP-Link Tapo L630 (2-Pack)", "", "")),
+                              ("Battlefield 6 - Sony PlayStation 5 - Action", "", ("Battlefield 6 - Sony PlayStation 5 - Action", "", ""))]:
+        assert p.variant(name, color) == want, (p.variant(name, color), want)
+    assert sorted(["XL", "S", "3XL", "M", "XS", "L"], key=p.size_order) == ["XS", "S", "M", "L", "XL", "3XL"]
+    assert sorted(["3XL(58)", "M(50)", "46(3XL)", "7,5"], key=p.size_order) == ["7,5", "46(3XL)", "M(50)", "3XL(58)"]
+    deal = lambda name, store="Proshop", **k: {"name": name, "store": store, "url": name, **k}
+    cards = p.group([deal("JBL Live Beam 4 - Blue"), deal("JBL LIVE Beam 4 - Black"), deal("JBL Live Beam 4 - Blue", url="copy"), deal("JBL Live Buds 4 - Blue"),
+                     deal("JBL Live Beam 4 (svart)", "Power"), deal("JBL Live Beam 4 - Green", expired=True), deal("Sko - Størrelse 43"), deal("Sko - Størrelse 45"), deal("Sko - Black")])
+    assert [(c["name"], [m["name"] for m in c.get("more", [])]) for c in cards] == [
+        ("JBL Live Beam 4 - Blue", ["JBL LIVE Beam 4 - Black", "JBL Live Beam 4 - Blue"]), ("JBL Live Buds 4 - Blue", []), ("JBL Live Beam 4 (svart)", []),
+        ("JBL Live Beam 4 - Green", []), ("Sko - Størrelse 43", ["Sko - Størrelse 45"]), ("Sko - Black", [])], "one card per model and shop; an ended colour never joins a live card"
+
+
+def test_sizes_from_feed():
+    with tempfile.TemporaryDirectory() as tmp:
+        day = dt.date(2026, 10, 1)
+        for n in range(21):
+            d = Path(tmp) / (day + dt.timedelta(days=n)).isoformat()
+            d.mkdir()
+            row = lambda ean, size, price: (f"<produkt><produktnavn>Jakke, Dame, Navy</produktnavn><ean>{ean}</ean><nypris>{price}</nypris><lagerantall>in stock</lagerantall>"
+                f"<kategorinavn>Jakker</kategorinavn><billedurl>https://i/1.jpg</billedurl><vareurl>https://aktivvinter.no/j</vareurl><size>{size}</size><color>Navy</color></produkt>")
+            sale = n == 20
+            (d / "aktivvinter.xml").write_text("<produkter>" + row("7333371078136", "38(M)", 500 if sale else 900) + row("7333371078143", "36(S)", 500 if sale else 900)
+                                               + row("7333371078150", "40(L)", 900) + "</produkter>", encoding="utf-8")
+        db = p.connect(":memory:")
+        with contextlib.redirect_stdout(io.StringIO()):
+            p.ingest(db, tmp)
+        deals = p.score(db)["deals"]
+        db.close()
+        assert len(deals) == 1 and deals[0]["sizes"] == ["36(S)", "38(M)"] and deals[0]["color"] == "Navy", "only the sizes sold at the deal's price"
+
+
 if __name__ == "__main__":
     test_rating()
     test_broken_feed_does_not_stop_others()
@@ -664,4 +706,6 @@ if __name__ == "__main__":
     test_direct_proshop_link()
     test_one_card_per_product_page()
     test_fotos_auto_skips_closed_brands()
+    test_variants_grouped_in_one_card()
+    test_sizes_from_feed()
     print("ok")
