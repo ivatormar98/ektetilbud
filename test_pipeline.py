@@ -596,10 +596,15 @@ def test_presale_days_with_gaps():
 
 def test_direct_proshop_link():
     d = {"store": "Proshop", "aff": True, "url": "https://www.partner-ads.com/no/klikbanner.php?partnerid=58272&bannerid=68769&htmlurl=https://www.proshop.no/Skjerm/x/3479544"}
+    before = dict(d)
+    p.direct(d)
+    assert d == before, "Partner-ads links work: Proshop keeps its affiliate link"
+    p.DIRECT.add("Proshop")
     p.direct(d)
     assert d == {"store": "Proshop", "aff": False, "url": "https://www.proshop.no/Skjerm/x/3479544"}
     other = {"store": "Carls", "aff": True, "url": "https://www.partner-ads.com/no/klikbanner.php?htmlurl=https://www.carls.nu/a"}
     p.direct(other)
+    p.DIRECT.clear()
     assert other["aff"] and "partner-ads" in other["url"]
     a = "https://www.partner-ads.com/no/klikbanner.php?partnerid=1&bannerid=2&htmlurl=https://www.proshop.no/x/9"
     b = "https://www.partner-ads.com/no/klikbanner.php?bannerid=2&partnerid=1&htmlurl=https://www.proshop.no/x/9"

@@ -953,9 +953,9 @@ def site_files(data, root, log=None, prisvakt=None):
         (root / "feed" / f"{slugify(c)}.xml").write_text(rss(f"Ektetilbud – {c}", f"{SITE}/", [d for d in live if d["cat"] == c], now), encoding="utf-8")
 
 
-# shortcut: Partner-ads' click links answer an empty page since 2026-12-19 (asked support@partner-ads.com), so Proshop deals
-# link straight to the shop, without "Reklamelenke"; empty this set once their links redirect again.
-DIRECT = {"Proshop"}
+# Shops whose deals link straight to the product, without "Reklamelenke", while Partner-ads' click links are down
+# (Proshop, 2026-12-19 to 2026-12-24: klikbanner.php answered an empty page). Empty when all is well.
+DIRECT = set()
 
 
 def shop_page(url):
