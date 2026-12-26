@@ -89,6 +89,7 @@ nav .links{margin-left:auto}
 .deal .hist{border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:240px}
 .deal .hist th,.deal .hist td{text-align:left;padding:6px 24px 6px 0;border-bottom:1px solid var(--line)}
 .deal .hist th{font-weight:500;color:var(--mute)}
+@media (max-width:480px){.deal .hist.sales{font-size:14px} .deal .hist.sales th,.deal .hist.sales td{padding-right:10px}}
 .deal .small{font-size:13px;color:var(--mute)}
 .deal .more{padding-left:20px}
 .deal .more li{margin:6px 0}

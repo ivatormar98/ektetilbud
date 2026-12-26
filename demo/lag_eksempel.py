@@ -15,7 +15,7 @@ for d in data["deals"]:
     d.update(store=names[d["store"]], img="", url="#", stores=[[names[s], price] for s, price in d["stores"]])
 for f in data["fakes"]:
     f.update(store=names[f["store"]], img="", url="#")
-data.update(stores=sorted(names.values()), demo=True)
+data.update(stores=sorted(names.values()), sales={}, demo=True)  # sales is keyed by real shop name
 assert data["deals"] and not any(d["img"] or d["url"] != "#" for d in data["deals"] + data["fakes"])
 p.build(data, p.HERE / "salida" / "eksempel.html")
 out = p.HERE / "salida" / "eksempel.html"  # invented prices: keep out of search results, and it is not the front page

@@ -38,6 +38,21 @@ def test_end_to_end():
         assert r["deals"][0]["real"] == 25 and r["deals"][0]["claimed"] == 25
         assert r["deals"][0]["from"] == "2026-11-09", "validFrom: the first day of the shop's run at today's price"
         assert [(f["name"], f["claimed"], f["low"], f["real"]) for f in r["fakes"]] == [("Producto 7", 20, 1000, 0)], r["fakes"]
+        assert list(r["sales"].values()) == [[0, 1, 1]], r["sales"]  # A's "before" price is too high, B's holds
+
+
+def test_sales_counts():
+    db = p.connect(":memory:")
+    def add(ean, store, page, old):  # one day seen, on sale: too little history to judge
+        db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,?,'','TV','')", (ean, f"P{ean}"))
+        p.put(db, ean, store, "2026-12-26", 900, old, f"https://{store}.no/{page}", True)
+    add("1", "carls", "jakke", 1500); add("2", "carls", "jakke", 1500)  # two sizes on one page: counted once
+    add("3", "power", "tv", 950)      # 5 % off: not counted
+    add("4", "lyko", "krem", 1500)    # crossed-out price without Combo Deal: not a førpris
+    r = p.score(db)
+    assert r["sales"] == {"Carls": [1, 0, 0]}, r["sales"]
+    assert "ennå ikke nok prishistorikk" in p.sales_section(r, []) and "<td>Carls</td><td>1</td><td>0</td><td>0</td><td>1</td>" in p.sales_section(r, [])
+    assert "<table" not in p.sales_section({"day": "2026-12-26"}, [])
 
 
 def test_clean_rejects_bad_rows():
@@ -477,6 +492,9 @@ def test_site_files_pages_sitemap_feed():
     assert "/butikk/power<" in sm and "/butikk/zalando<" in sm and "/butikk/xxl<" not in sm and "/butikk/kjell<" not in sm and "/butikker<" in sm
     assert '<a href="/butikk/power">Power</a></td><td>2</td><td>0</td>' in (root / "butikker.html").read_text(encoding="utf-8")
     assert "/butikk/power" in (root / "tilbud" / "annen-power.html").read_text(encoding="utf-8")
+    sale = (root / "januarsalg.html").read_text(encoding="utf-8")
+    assert "{{" not in sale and "Falsk &lt; TV hos Zalando" in sale and "/tilbud/annen-power" in sale and '"dateModified":"2026-12-05"' in sale
+    assert "/januarsalg</loc><lastmod>2026-12-05" in sm
     kitchen = (root / "feed" / "kjokken.xml").read_text(encoding="utf-8"); ET.fromstring(kitchen)
     assert "Kaffe" in kitchen and "Annen" not in kitchen and "<item>" not in (root / "feed" / "tv.xml").read_text(encoding="utf-8")
 
@@ -689,6 +707,7 @@ if __name__ == "__main__":
     test_editor_images()
     test_editor_deals()
     test_build_keeps_data_inside_script()
+    test_sales_counts()
     test_clean_rejects_bad_rows()
     test_end_to_end()
     test_precio_logger()
