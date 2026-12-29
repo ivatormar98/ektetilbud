@@ -429,7 +429,7 @@ D.fakes.forEach(f => {
   fb.append(tr);
 });
 if (!D.fakes.length) {  // an empty table reads as broken; say why it is empty and show what one looks like
-  const p = el("p", "fk-none", "Ingen falske rabatter blant prisene vi følger i dag. For å avsløre en må vi ha sett prisen de 30 dagene før salget, så listen fylles etter hvert som historikken vokser. ");
+  const p = el("p", "fk-none", "Ingen bekreftede falske rabatter å vise i dag. For å avsløre en må vi ha sett prisen de 30 dagene før salget, og vi kontrollerer hvert funn for hånd før vi viser det. ");
   const a = el("a", null, "Se et eksempel"); a.href = "/eksempel"; p.append(a, ".");
   fb.closest(".tbl").replaceWith(p);
 }

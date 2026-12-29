@@ -51,8 +51,20 @@ def test_sales_counts():
     add("4", "lyko", "krem", 1500)    # crossed-out price without Combo Deal: not a førpris
     r = p.score(db)
     assert r["sales"] == {"Carls": [1, 0, 0]}, r["sales"]
-    assert "ennå ikke nok prishistorikk" in p.sales_section(r, []) and "<td>Carls</td><td>1</td><td>0</td><td>0</td><td>1</td>" in p.sales_section(r, [])
+    assert "Vi kan ennå ikke si" in p.sales_section(r, []) and "<td>Carls</td><td>1</td><td>0</td><td>0</td><td>1</td>" in p.sales_section(r, [])
     assert "<table" not in p.sales_section({"day": "2026-12-26"}, [])
+
+
+def test_fakes_wait_for_review():
+    fake = lambda n, old=1500: {"name": n, "store": "Zalando", "url": f"https://www.partner-ads.com/no/klikbanner.php?bannerid=1&htmlurl=https://z.no/{n}", "old": old, "low": 950.0}
+    data = {"fakes": [fake("ja"), fake("nei"), fake("ny"), fake("ja2", 1600), fake("tom")], "sales": {"Zalando": [3, 2, 5]}}
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "r.csv"
+        f.write_text("url,old,low,ok,fecha\nhttps://z.no/ja,1500,950,si,\nhttps://z.no/nei,1500.0,950.0,no,\nhttps://z.no/ja2,1500,950,si,\nhttps://z.no/tom,1500,950,,\n", encoding="utf-8")
+        waiting = p.review_fakes(data, f)
+    assert [x["name"] for x in data["fakes"]] == ["ja"]
+    assert [x["name"] for x in waiting] == ["ny", "ja2", "tom"], "ja2: approved with another before price; tom: blank ok"
+    assert data["sales"] == {"Zalando": [7, 2, 1]}
 
 
 def test_clean_rejects_bad_rows():
@@ -708,6 +720,7 @@ if __name__ == "__main__":
     test_editor_deals()
     test_build_keeps_data_inside_script()
     test_sales_counts()
+    test_fakes_wait_for_review()
     test_clean_rejects_bad_rows()
     test_end_to_end()
     test_precio_logger()

@@ -706,7 +706,7 @@ def sales_section(data, live):
     else:
         intro = f"I dag er <strong>{n(total)}</strong> av varene vi følger satt ned med minst {MIN_REAL} %. "
         intro += (f"Vi har nok prishistorikk til å kontrollere <strong>{n(judged)}</strong> av dem: førprisen stemmer på {n(holds)} og er for høy på {n(high)}." if judged else
-                  "Vi har ennå ikke nok prishistorikk til å kontrollere førprisen på dem. Tallene fylles ut etter hvert som nye salg starter.")
+                  "Vi kan ennå ikke si om førprisen stemmer på dem. Tallene fylles ut etter hvert som nye salg starter.")
     body = f'<section class="deal" id="i-dag">\n<h2>Stemmer førprisene i dag?</h2>\n<p>{intro}</p>\n'
     if total:
         rows = "".join(f"<tr><td>{e(s)}</td><td>{n(sum(c))}</td><td>{n(c[1])}</td><td>{n(c[2])}</td><td>{n(c[0])}</td></tr>"
@@ -718,7 +718,7 @@ def sales_section(data, live):
     if live:
         body += f'<h3>Ekte tilbud akkurat nå</h3>\n<ul class="more">{"".join(deal_li(d) for d in live[:5])}</ul>\n<p><a href="/#tilbud">Se alle dagens tilbud</a></p>\n'
     return body + (f'<p class="small">Oppdatert {dt.date.fromisoformat(data["day"]):%d.%m.%Y}. «Stemmer» betyr at den overstrøkne prisen ikke er høyere enn den laveste prisen vi så hos '
-                   f'butikken de 30 dagene før salget. «Vet ikke ennå» betyr at vi har sett prisen færre enn {PRESALE_DAYS} av de 30 dagene. '
+                   f'butikken de 30 dagene før salget. «Vet ikke ennå» betyr at vi har sett prisen færre enn {PRESALE_DAYS} av de 30 dagene, eller at et menneske ikke har kontrollert funnet ennå. '
                    'Tallene gjelder bare varene vi følger, ikke hele utvalget. Lyko er ikke med, fordi den overstrøkne prisen der ofte er prisen uten «Combo Deal». '
                    '<a href="/om">Slik regner vi</a>.</p>\n</section>')
 
@@ -749,9 +749,9 @@ def stores_page(live, fakes, counts):
     body = ('<p>Dette er butikkene der vi leser prisene selv hver dag. «Førpris» betyr at vi har sjekket at den overstrøkne prisen er den lovpålagte førprisen; '
             'ellers regner vi bare ut fra prisene vi har registrert.</p>\n<table class="hist"><thead><tr><th scope="col">Butikk</th><th scope="col">Ekte tilbud</th>'
             '<th scope="col">Falske rabatter</th><th scope="col">Vi regner fra</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table>\n'
-            '<p class="small">Elkjøp, NetOnNet, Biltema, Komplett og XXL stenger ute automatiske besøk. Tilbud derfra sjekker vi for hånd.</p>')
+            '<p class="small">Falske rabatter teller bare funn vi har kontrollert for hånd. Elkjøp, NetOnNet, Biltema, Komplett og XXL stenger ute automatiske besøk. Tilbud derfra sjekker vi for hånd.</p>')
     return side_page("/butikker", "Butikkene vi sjekker", "Norske nettbutikker der Ektetilbud sjekker prisene hver dag: ekte tilbud og falske rabatter per butikk.",
-                     "Butikker", "Butikkene vi sjekker hver dag", "Hvor mange ekte tilbud og falske rabatter vi finner hos hver butikk i dag.", body)
+                     "Butikker", "Butikkene vi sjekker hver dag", "Hvor mange ekte tilbud og bekreftede falske rabatter vi har hos hver butikk i dag.", body)
 
 
 def rss(title, link, live, now):
@@ -1012,6 +1012,24 @@ def direct(d):
         d["url"], d["aff"] = shop_page(d["url"]), False
 
 
+def review_fakes(data, reviewed):
+    """Owner's decision 2026-12-29: an automatic fake discount names a shop in public, so it waits until a person has checked it.
+    Keeps in data["fakes"] the ones with ok=si in `reviewed` (falsos_revisados.csv: url,old,low,ok,fecha) and returns those nobody has looked at yet.
+    The verdict covers one claim: another "before" price or another low is checked again. ok=no: checked and wrong, never shown."""
+    key = lambda f: (shop_page(f["url"]), num(f["old"]), num(f["low"]))
+    with open(reviewed, encoding="utf-8-sig", newline="") as f:
+        verdict = {key(r): (r["ok"] or "").strip().lower() for r in csv.DictReader(f)}
+    shown = [f for f in data["fakes"] if verdict.get(key(f)) in {"si", "sí"}]
+    for f in data["fakes"]:
+        count = data["sales"].get(f["store"])
+        if f not in shown and count and count[2]:  # /januarsalg must not count it as "too high" either
+            count[2] -= 1
+            count[0] += 1
+    waiting = [f for f in data["fakes"] if verdict.get(key(f)) not in {"si", "sí", "no"}]  # a blank or mistyped ok keeps waiting
+    data["fakes"] = shown
+    return waiting
+
+
 def build(data, out):
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")  # nothing in the data can close the <script> block
     out = Path(out)
@@ -1037,6 +1055,11 @@ def main():
         w = csv.DictWriter(f, fieldnames=["url", "name", "store", "real", "ean", "brand", "mpn"], lineterminator="\n")
         w.writeheader()
         w.writerows(data["held"])
+    waiting = review_fakes(data, HERE / "falsos_revisados.csv")
+    with open(HERE / "falsos_pendientes.csv", "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["store", "name", "price", "old", "low", "claimed", "real", "url"], extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(dict(x, url=shop_page(x["url"])) for x in waiting)
     data["deals"] = sorted(picked + data["deals"], key=lambda x: -x["t"])
     data["fakes"] = picked_fakes + data["fakes"]
     for d in data["deals"] + data["fakes"]:
@@ -1048,7 +1071,7 @@ def main():
     site_files(data, Path(out).parent, HERE / "tilbud_sider.csv")
     print(f"cargadas {added} filas nuevas ({skipped} descartadas por inválidas) | día {data['day']}: {data['products']} productos en "
           f"{len(data['stores'])} tiendas -> {len(data['deals'])} chollos reales, {len(data['fakes'])} descuentos falsos, "
-          f"{data['no_history']} sin historial suficiente, {len(data['held'])} sin 3 fotos | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
+          f"{data['no_history']} sin historial suficiente, {len(data['held'])} sin 3 fotos, {len(waiting)} falsos por revisar | a mano: {len(picked)} chollos, {len(picked_fakes)} falsos | {out}")
 
 
 if __name__ == "__main__":
