@@ -51,8 +51,25 @@ def test_sales_counts():
     add("4", "lyko", "krem", 1500)    # crossed-out price without Combo Deal: not a førpris
     r = p.score(db)
     assert r["sales"] == {"Carls": [1, 0, 0]}, r["sales"]
-    assert "Vi kan ennå ikke si" in p.sales_section(r, []) and "<td>Carls</td><td>1</td><td>0</td><td>0</td><td>1</td>" in p.sales_section(r, [])
+    assert "Vi kan ennå ikke si" in p.sales_section(r, []) and "<td>Carls</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td>" in p.sales_section(r, [])
     assert "<table" not in p.sales_section({"day": "2026-12-26"}, [])
+
+
+def test_always_on_sale():
+    def always(first_old, days=p.MIN_HISTORY, sizes=1):
+        db = p.connect(":memory:")
+        for ean in map(str, range(sizes)):
+            db.execute("INSERT INTO product(ean, name, brand, cat, img) VALUES(?,'P','','TV','')", (ean,))
+            for i in range(days):  # the last size is the only one that starts without a before price
+                p.put(db, ean, "carls", p.shift("2026-12-01", i), 900, 1500 if i or int(ean) < sizes - 1 else first_old, "https://carls.no/a", True)
+        r = p.score(db)
+        assert r["sales"] == {"Carls": [1, 0, 0]}, r["sales"]
+        return r["always"]["Carls"]
+    assert always(1500) == 1 and always(1500, sizes=2) == 1
+    assert always(None) == 0, "one day at full price"
+    assert always(None, sizes=2) == 0, "one size of the page was at full price"
+    assert always(1500, days=p.MIN_HISTORY - 1) == 0, "seen too few days"
+    assert "<td>1</td><td>7</td></tr>" in p.sales_section({"day": "2026-12-26", "sales": {"Carls": [1, 0, 0]}, "always": {"Carls": 7}}, [])
 
 
 def test_fakes_wait_for_review():
@@ -720,6 +737,7 @@ if __name__ == "__main__":
     test_editor_deals()
     test_build_keeps_data_inside_script()
     test_sales_counts()
+    test_always_on_sale()
     test_fakes_wait_for_review()
     test_clean_rejects_bad_rows()
     test_end_to_end()

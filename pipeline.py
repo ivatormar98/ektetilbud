@@ -345,6 +345,7 @@ def score(db, day=None, photos=None):
 
     deals, fakes, held, no_history = [], [], [], 0
     checks = {}  # (store, product page) -> 0 can't tell yet, 1 the advertised "before" price holds, 2 it is too high; for /januarsalg
+    nonstop = {}  # same keys -> on sale every day we saw it, for at least MIN_HISTORY days (every size of the page)
     for ean, offers in today.items():
         best, past = offers[0], hist.get(ean, [])
         for o in offers:  # check every advertised "before" price against the store's own 30-day low
@@ -354,6 +355,8 @@ def score(db, day=None, photos=None):
                 if claimed >= MIN_REAL and STORE_PAGES.get(o["store"], ("", "", ""))[2] != "combo":  # Lyko's crossed-out price is no førpris
                     k = o["store"], o["url"]  # clothing catalogues list every size apart: count the page once
                     checks[k] = max(checks.get(k, 0), 0 if not low else 2 if o["old"] > low * TOLERANCE else 1)
+                    days, on_sale = db.execute("SELECT COUNT(*), COUNT(old) FROM daily WHERE ean=? AND store=? AND day<=?", (ean, o["store"], day)).fetchone()
+                    nonstop[k] = nonstop.get(k, True) and on_sale == days >= MIN_HISTORY
                 if low and claimed >= MIN_REAL and o["old"] > low * TOLERANCE:
                     fakes.append({"name": o["name"], "img": o["img"], "cat": categorize(o["cat"], o["name"]), "store": shop(o["store"]), "price": o["price"], "old": o["old"],
                                   "claimed": claimed, "low": low, "real": round((low - o["price"]) / low * 100), "url": o["url"], "color": o["color"]})
@@ -403,7 +406,10 @@ def score(db, day=None, photos=None):
     sales = {}  # shop -> [can't tell yet, holds, too high]
     for (store, _), verdict in checks.items():
         sales.setdefault(shop(store), [0, 0, 0])[verdict] += 1
-    return {"day": day, "deals": deals, "fakes": fakes, "held": held, "products": len(today), "stores": stores, "no_history": no_history, "sales": sales}
+    always = {}  # shop -> pages on sale since we first saw them; also counted in `sales`
+    for (store, _), yes in nonstop.items():
+        always[shop(store)] = always.get(shop(store), 0) + yes
+    return {"day": day, "deals": deals, "fakes": fakes, "held": held, "products": len(today), "stores": stores, "no_history": no_history, "sales": sales, "always": always}
 
 
 EDITOR_COLS = ["fecha", "producto", "tienda", "enlace", "precio", "minimo_30d", "precio_normal", "precio_antes",
@@ -697,7 +703,7 @@ def fake_li(f, where=""):
 def sales_section(data, live):
     """Today's part of /januarsalg: per shop, how many advertised discounts we can check and how many "before" prices hold.
     Counts, not percentages: we follow a few products per shop, not all of them."""
-    e, sales = html.escape, data.get("sales") or {}
+    e, sales, always = html.escape, data.get("sales") or {}, data.get("always") or {}
     unknown, holds, high = (sum(c[i] for c in sales.values()) for i in range(3))
     total, judged = unknown + holds + high, holds + high
     n = lambda x: f"{x:,}".replace(",", "\u00a0")
@@ -709,16 +715,17 @@ def sales_section(data, live):
                   "Vi kan ennå ikke si om førprisen stemmer på dem. Tallene fylles ut etter hvert som nye salg starter.")
     body = f'<section class="deal" id="i-dag">\n<h2>Stemmer førprisene i dag?</h2>\n<p>{intro}</p>\n'
     if total:
-        rows = "".join(f"<tr><td>{e(s)}</td><td>{n(sum(c))}</td><td>{n(c[1])}</td><td>{n(c[2])}</td><td>{n(c[0])}</td></tr>"
+        rows = "".join(f"<tr><td>{e(s)}</td><td>{n(sum(c))}</td><td>{n(c[1])}</td><td>{n(c[2])}</td><td>{n(c[0])}</td><td>{n(always.get(s, 0))}</td></tr>"
                        for s, c in sorted(sales.items(), key=lambda x: (-sum(x[1]), x[0])))
         body += ('<table class="hist sales"><thead><tr><th scope="col">Butikk</th><th scope="col">Satt ned</th><th scope="col">Stemmer</th>'
-                 f'<th scope="col">For høy</th><th scope="col">Vet ikke ennå</th></tr></thead><tbody>{rows}</tbody></table>\n')
+                 f'<th scope="col">For høy</th><th scope="col">Vet ikke ennå</th><th scope="col">Alltid satt ned</th></tr></thead><tbody>{rows}</tbody></table>\n')
     if fakes := [f for f in data.get("fakes") or [] if f["store"] != STORE_PAGES["lyko"][0]][:5]:
         body += f"""<h3>Førpriser som er for høye</h3>\n<ul class="more">{"".join(fake_li(f, f" hos {e(f['store'])}") for f in fakes)}</ul>\n"""
     if live:
         body += f'<h3>Ekte tilbud akkurat nå</h3>\n<ul class="more">{"".join(deal_li(d) for d in live[:5])}</ul>\n<p><a href="/#tilbud">Se alle dagens tilbud</a></p>\n'
     return body + (f'<p class="small">Oppdatert {dt.date.fromisoformat(data["day"]):%d.%m.%Y}. «Stemmer» betyr at den overstrøkne prisen ikke er høyere enn den laveste prisen vi så hos '
                    f'butikken de 30 dagene før salget. «Vet ikke ennå» betyr at vi har sett prisen færre enn {PRESALE_DAYS} av de 30 dagene, eller at et menneske ikke har kontrollert funnet ennå. '
+                   f'«Alltid satt ned» er varer butikken har vist som nedsatt hver dag vi har sett dem, i minst {MIN_HISTORY} dager. De er også med i de andre tallene, og det betyr ikke i seg selv at førprisen er feil. '
                    'Tallene gjelder bare varene vi følger, ikke hele utvalget. Lyko er ikke med, fordi den overstrøkne prisen der ofte er prisen uten «Combo Deal». '
                    '<a href="/om">Slik regner vi</a>.</p>\n</section>')
 
